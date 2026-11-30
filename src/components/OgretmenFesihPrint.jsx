@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import ScaledPage from './ScaledPage.jsx'
+import { printSheets } from '../lib/print.js'
 
 const today = new Date().toISOString().slice(0, 10)
 
@@ -82,6 +84,7 @@ function FesihForm({ s, school }) {
 }
 
 export default function OgretmenFesihPrint({ students, school, onClose }) {
+  const sheetsRef = useRef(null)
   return createPortal(
     <div className="print-overlay">
       <div className="no-print sticky top-0 z-10 flex items-center justify-between gap-2 bg-slate-800 px-4 py-3 text-white">
@@ -91,7 +94,7 @@ export default function OgretmenFesihPrint({ students, school, onClose }) {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => window.print()}
+            onClick={() => printSheets(sheetsRef.current)}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold active:bg-blue-700"
           >
             PDF / Yazdır
@@ -109,11 +112,13 @@ export default function OgretmenFesihPrint({ students, school, onClose }) {
         AÇIKLAMA kutusuna yazıp tarihi seçin, sonra "PDF / Yazdır" → <b>PDF olarak kaydet</b>.
       </p>
 
-      {students.map((s) => (
-        <ScaledPage key={s.id} widthMm={210} heightMm={297}>
-          <FesihForm s={s} school={school} />
-        </ScaledPage>
-      ))}
+      <div ref={sheetsRef}>
+        {students.map((s) => (
+          <ScaledPage key={s.id} widthMm={210} heightMm={297}>
+            <FesihForm s={s} school={school} />
+          </ScaledPage>
+        ))}
+      </div>
     </div>,
     document.body,
   )

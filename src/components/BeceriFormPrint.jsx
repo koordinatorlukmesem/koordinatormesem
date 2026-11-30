@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import ScaledPage from './ScaledPage.jsx'
+import { printSheets } from '../lib/print.js'
 
 // Değerlendirme bölümleri (puanlar elle doldurulacak)
 const SECTIONS = [
@@ -156,6 +158,7 @@ function pair(list) {
 
 export default function BeceriFormPrint({ students, onClose }) {
   const sheets = pair(students)
+  const sheetsRef = useRef(null)
 
   return createPortal(
     <div className="print-overlay">
@@ -166,7 +169,7 @@ export default function BeceriFormPrint({ students, onClose }) {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => window.print()}
+            onClick={() => printSheets(sheetsRef.current)}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold active:bg-blue-700"
           >
             PDF / Yazdır
@@ -184,14 +187,16 @@ export default function BeceriFormPrint({ students, onClose }) {
         "PDF / Yazdır" → hedef olarak <b>PDF olarak kaydet</b>'i seçip telefonunuza indirin.
       </p>
 
-      {sheets.map((p, i) => (
-        <ScaledPage key={i} widthMm={297} heightMm={210}>
-          <div className="a4-sheet">
-            {p[0] ? <BeceriForm s={p[0]} /> : <div className="bform-empty" />}
-            {p[1] ? <BeceriForm s={p[1]} /> : <div className="bform-empty" />}
-          </div>
-        </ScaledPage>
-      ))}
+      <div ref={sheetsRef}>
+        {sheets.map((p, i) => (
+          <ScaledPage key={i} widthMm={297} heightMm={210}>
+            <div className="a4-sheet">
+              {p[0] ? <BeceriForm s={p[0]} /> : <div className="bform-empty" />}
+              {p[1] ? <BeceriForm s={p[1]} /> : <div className="bform-empty" />}
+            </div>
+          </ScaledPage>
+        ))}
+      </div>
     </div>,
     document.body,
   )

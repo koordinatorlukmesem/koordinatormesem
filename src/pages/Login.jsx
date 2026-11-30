@@ -76,7 +76,7 @@ export default function Login() {
         </button>
 
         <p className="text-center text-xs text-slate-400">
-          İlk girişte PIN: <span className="font-semibold">1234</span> — Profilden değiştirebilirsiniz.
+          Şifre için uygulama yöneticisi ile iletişime geçiniz.
         </p>
       </form>
 
