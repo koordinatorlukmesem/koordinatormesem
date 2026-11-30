@@ -8,9 +8,12 @@ const isIOS = () =>
   /iP(hone|ad|od)/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
+const isAndroid = () => /Android/i.test(navigator.userAgent)
+
 // iOS'ta tarayıcı yazdırma motoru (özellikle PWA'da) çalışmaz; bu yüzden iOS'ta
-// jsPDF ile gerçek PDF üretip PAYLAŞ ekranına veririz. Android ve masaüstü ise
-// native yazdırmayı (önizlemeli) kullanır.
+// jsPDF ile gerçek PDF üretip PAYLAŞ ekranına veririz. Android Chrome yatay
+// yönü native önizlemede uygulamadığından, yatay form (beceri) Android'de jsPDF
+// ile üretilip önizleme olarak açılır. Diğerleri + masaüstü native yazdırma.
 
 // input/textarea/select değerlerini öznitelik olarak yansıt → klonlanınca
 // kullanıcının girdiği tarih/açıklama vb. korunur.
@@ -89,6 +92,18 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
+// Android (yatay form): PDF'i önizleme olarak aç → kullanıcı görür, oradan
+// indirir/yazdırır. Yeni sekme açılamazsa dosya olarak iner.
+async function openPdf(sourceEl, filename) {
+  const pdf = await buildPdf(sourceEl)
+  if (!pdf) return
+  const blob = pdf.output('blob')
+  const url = URL.createObjectURL(blob)
+  const w = window.open(url, '_blank')
+  if (!w) downloadBlob(blob, filename)
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
+
 // iOS: PDF'i doğrudan PAYLAŞ ekranına ver (Dosyalara Kaydet / Yazdır / Mail…).
 // Blob bağlantısı görünmez; paylaşım başarısızsa dosya olarak iner.
 async function sharePdf(sourceEl, filename) {
@@ -119,7 +134,17 @@ export function printSheets(sourceEl, opts = {}) {
     return
   }
 
-  // Android + masaüstü: native yazdırma + önizleme.
+  // Android'de yatay form (beceri): native önizleme yatay yapılamadığından
+  // jsPDF ile üret ve önizleme olarak aç.
+  if (isAndroid() && opts.landscape) {
+    openPdf(sourceEl, opts.filename).catch((err) => {
+      console.warn('PDF üretimi:', err)
+      try { window.print() } catch { /* ignore */ }
+    })
+    return
+  }
+
+  // Android (dikey formlar) + masaüstü: native yazdırma + önizleme.
   // Önizlemenin yön VARSAYILANINI belirleyen ADSIZ @page'i geçici olarak
   // enjekte et; aksi halde Android Chrome adlandırılmış @page beceri'yi yön
   // varsayılanı için dikkate almaz ve beceri formu dikey önizlenir.
