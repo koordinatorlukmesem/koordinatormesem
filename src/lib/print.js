@@ -27,7 +27,25 @@ function reflectValues(root) {
   })
 }
 
-function buildDocHTML(sourceEl) {
+// Yeni sekmedeki belgeye gömülen araç çubuğu (yazdırmada görünmez).
+// iOS'ta otomatik yazdırma güvenilmez; kullanıcı butona basınca iOS'un kendi
+// "PDF olarak kaydet / Yazdır" paneli açılır. "Kapat" ile sekmeden çıkılır.
+const TOOLBAR = `
+<div class="print-bar no-print">
+  <button type="button" onclick="window.print()">📄 PDF / Yazdır</button>
+  <button type="button" onclick="window.close(); setTimeout(function(){location.replace('about:blank')},150)">✕ Kapat</button>
+</div>
+<style>
+  .print-bar{position:sticky;top:0;z-index:999;display:flex;gap:8px;justify-content:center;
+    padding:10px;background:#1e293b}
+  .print-bar button{flex:1;max-width:220px;border:0;border-radius:10px;padding:12px;
+    font-size:15px;font-weight:700;color:#fff}
+  .print-bar button:first-child{background:#2563eb}
+  .print-bar button:last-child{background:#475569}
+  @media print{.print-bar{display:none!important}}
+</style>`
+
+function buildDocHTML(sourceEl, withToolbar) {
   reflectValues(sourceEl)
   // Stilleri kopyala. <link> href'ini MUTLAK yap: yeni sekmede (about:blank)
   // göreli/kök yollar çözülmeyebilir; n.href zaten tam URL verir.
@@ -35,13 +53,15 @@ function buildDocHTML(sourceEl) {
     document.querySelectorAll('style, link[rel="stylesheet"]'),
   ).map((n) => (n.tagName === 'LINK' ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML))
     .join('\n')
+  const bar = withToolbar ? TOOLBAR : ''
   return `<!doctype html><html><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">${head}` +
-    `</head><body>${sourceEl.innerHTML}</body></html>`
+    `</head><body>${bar}${sourceEl.innerHTML}</body></html>`
 }
 
-// Yedek: gizli iframe ile yazdır
-function iframePrint(html) {
+// Yedek: popup engellendiyse gizli iframe ile yazdır
+function iframePrint(sourceEl) {
+  const html = buildDocHTML(sourceEl, false)
   const iframe = document.createElement('iframe')
   iframe.setAttribute('aria-hidden', 'true')
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;'
@@ -65,12 +85,10 @@ export function printSheets(sourceEl) {
     return
   }
 
-  // iOS: yeni sekmede tam HTML aç ve yazdır (PWA print kısıtını aşar)
-  const html = buildDocHTML(sourceEl)
+  // iOS: yeni sekmede, kendi PDF/Yazdır + Kapat butonlarıyla aç.
+  // Otomatik yazdırma iOS'ta güvenilmez; kullanıcı butona basınca iOS'un
+  // kendi paneli açılır ve "Kapat" ile sekmeden çıkılır.
   const w = window.open('', '_blank')
-  if (!w) { iframePrint(html); return } // popup engellendiyse iframe'e düş
-  w.document.open(); w.document.write(html); w.document.close()
-  const go = () => { try { w.focus(); w.print() } catch { /* ignore */ } }
-  w.onload = () => setTimeout(go, 400)
-  setTimeout(go, 900) // onload geç kalırsa yedek
+  if (!w) { iframePrint(sourceEl); return } // popup engellendiyse iframe'e düş
+  w.document.open(); w.document.write(buildDocHTML(sourceEl, true)); w.document.close()
 }
