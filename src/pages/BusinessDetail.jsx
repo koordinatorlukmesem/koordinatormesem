@@ -52,10 +52,17 @@ function StudentInfo({ s }) {
 
 export default function BusinessDetail() {
   const { id } = useParams()
-  const { getBusiness } = useApp()
+  const { getBusiness, bizAddresses, bizNotes, setBusinessAddress, setBusinessNote } = useApp()
   const business = getBusiness(id)
   const [studentId, setStudentId] = useState('')
   const [showAll, setShowAll] = useState(false)
+
+  const editedAddress = bizAddresses[id] || ''
+  const note = bizNotes[id] || ''
+  const [editingAddr, setEditingAddr] = useState(false)
+  const [addrInput, setAddrInput] = useState('')
+  const [editingNote, setEditingNote] = useState(false)
+  const [noteInput, setNoteInput] = useState('')
 
   if (!business) {
     return (
@@ -69,7 +76,8 @@ export default function BusinessDetail() {
   const selected = business.students.find((s) => s.id === studentId)
   const dal = selected?.dal || business.dal
   const usta = selected?.usta || business.usta
-  const mapsQuery = encodeURIComponent(business.address || business.name)
+  // Harita: düzenlenmiş adres varsa ona göre, yoksa veriden gelen adrese göre
+  const mapsQuery = encodeURIComponent(editedAddress || business.address || business.name)
 
   return (
     <div>
@@ -138,12 +146,98 @@ export default function BusinessDetail() {
           )}
         </div>
 
+        {/* Koordinatör Notu */}
+        <div className="rounded-2xl bg-white p-4 shadow-sm">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+              <span>📝</span> Koordinatör Notu
+            </p>
+            <button
+              onClick={() => { setNoteInput(note); setEditingNote((v) => !v) }}
+              className="rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-700 active:bg-amber-50"
+            >
+              {editingNote ? 'Vazgeç' : note ? 'Düzenle' : 'Not Ekle'}
+            </button>
+          </div>
+
+          {editingNote ? (
+            <div>
+              <textarea
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                rows={3}
+                placeholder="Bu işletmeyle ilgili kendinize not…"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-amber-500"
+              />
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => { setBusinessNote(id, ''); setNoteInput(''); setEditingNote(false) }}
+                  className="rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-500 active:bg-slate-50"
+                >
+                  Notu Sil
+                </button>
+                <button
+                  onClick={() => { setBusinessNote(id, noteInput); setEditingNote(false) }}
+                  className="rounded-lg bg-amber-500 py-2 text-sm font-semibold text-white active:bg-amber-600"
+                >
+                  Kaydet
+                </button>
+              </div>
+            </div>
+          ) : note ? (
+            <p className="whitespace-pre-wrap rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{note}</p>
+          ) : (
+            <p className="text-sm text-slate-400">Henüz not eklenmedi.</p>
+          )}
+        </div>
+
         {/* Adres */}
         <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-400">Adres</p>
-          <p className="mb-3 text-sm text-slate-700">{business.address || '—'}</p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-400">{editedAddress ? 'Eski Adres' : 'Adres'}</p>
+            <button
+              onClick={() => { setAddrInput(editedAddress); setEditingAddr((v) => !v) }}
+              className="rounded-lg border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-700 active:bg-blue-50"
+            >
+              {editingAddr ? 'Vazgeç' : 'Adresi Düzelt'}
+            </button>
+          </div>
+          <p className="text-sm text-slate-700">{business.address || '—'}</p>
 
-          <div className="grid grid-cols-2 gap-3">
+          {editedAddress && !editingAddr && (
+            <div className="mt-2">
+              <p className="text-xs font-medium text-blue-500">Düzenlenmiş Adres</p>
+              <p className="text-sm font-semibold text-slate-800">{editedAddress}</p>
+            </div>
+          )}
+
+          {editingAddr && (
+            <div className="mt-2">
+              <textarea
+                value={addrInput}
+                onChange={(e) => setAddrInput(e.target.value)}
+                rows={2}
+                placeholder="Doğru/güncel adresi yazın…"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+              />
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => { setBusinessAddress(id, ''); setAddrInput(''); setEditingAddr(false) }}
+                  className="rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-500 active:bg-slate-50"
+                >
+                  Sıfırla
+                </button>
+                <button
+                  onClick={() => { setBusinessAddress(id, addrInput); setEditingAddr(false) }}
+                  className="rounded-lg bg-blue-600 py-2 text-sm font-semibold text-white active:bg-blue-700"
+                >
+                  Kaydet
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-3 grid grid-cols-2 gap-3">
             <a
               href={`https://www.google.com/maps/dir/?api=1&destination=${mapsQuery}`}
               target="_blank"

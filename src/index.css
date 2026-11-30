@@ -178,6 +178,10 @@ body {
     box-shadow: none;
     page-break-after: always;
   }
+  /* Varsayılan sayfa kutusu: margin 0 → tarayıcının URL/tarih alt bilgisi basılmaz */
+  @page {
+    margin: 0;
+  }
   @page beceri {
     size: A4 landscape;
     margin: 0;

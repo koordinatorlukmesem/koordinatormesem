@@ -22,6 +22,8 @@ const controlsKey  = (id) => `mesem.controls.${id}`
 const seenImportKey = (id) => `mesem.seenimport.${id}`
 const lostKey       = (id) => `mesem.lost.${id}`       // çırağı kalmayan işletmeler
 const bizSnapKey    = (id) => `mesem.bizsnap.${id}`    // işletme adı/dal anlık görüntüsü
+const bizAddrKey    = (id) => `mesem.bizaddr.${id}`    // düzenlenmiş adresler (işletme bazlı)
+const bizNoteKey    = (id) => `mesem.biznote.${id}`    // koordinatör notları (işletme bazlı)
 
 const AppContext = createContext(null)
 
@@ -118,6 +120,8 @@ export function AppProvider({ children }) {
   const [controls, setControls] = useState({})
   const [seenImport, setSeenImport] = useState(null)
   const [lostBusinesses, setLostBusinesses] = useState([])
+  const [bizAddresses, setBizAddresses] = useState({}) // { bizId: düzenlenmiş adres }
+  const [bizNotes, setBizNotes] = useState({})         // { bizId: koordinatör notu }
 
   // bildirim tracker: bu oturumda hangi bildirimler gönderildi
   const notifiedRef = useRef({ importLabel: null, biz: false, stu: false })
@@ -200,6 +204,19 @@ export function AppProvider({ children }) {
         { onConflict: 'teacher_id' },
       )
       .then(({ error }) => error && console.warn('state sync:', error.message))
+  }
+
+  // Yeni kolonlara (biz_addresses / biz_notes) ayrı yazar. Kolon henüz
+  // eklenmemişse (business_meta.sql çalıştırılmadıysa) hata yutulur; böylece
+  // asıl grup/kontrol senkronizasyonu (syncState) HİÇBİR koşulda bozulmaz.
+  function syncExtras(tid, patch) {
+    supabase
+      .from('teacher_state')
+      .upsert(
+        { teacher_id: tid, groups, ack, controls, seen_import_date: seenImport, ...patch },
+        { onConflict: 'teacher_id' },
+      )
+      .then(({ error }) => error && console.warn('extra sync:', error.message))
   }
 
   // ---- öğretmenin işletme/öğrenci/fesih + durum verilerini yükle ----
@@ -289,6 +306,18 @@ export function AppProvider({ children }) {
       setSeenImport(s.seen_import_date)
       localStorage.setItem(seenImportKey(tid), s.seen_import_date)
     }
+
+    // ---- Koordinatör notu + düzenlenmiş adres (DB ile local'i birleştir) ----
+    // Anahtar bazlı birleştirme: DB ve yerel düzenlemeler birbirini ezmesin,
+    // aynı anahtarda DB kazansın. İşletme silinse/import değişse bile korunur.
+    const dbAddr = s?.biz_addresses ?? {}
+    const dbNote = s?.biz_notes ?? {}
+    const finalAddr = { ...readJSON(bizAddrKey(tid), {}), ...dbAddr }
+    const finalNote = { ...readJSON(bizNoteKey(tid), {}), ...dbNote }
+    setBizAddresses(finalAddr)
+    setBizNotes(finalNote)
+    localStorage.setItem(bizAddrKey(tid), JSON.stringify(finalAddr))
+    localStorage.setItem(bizNoteKey(tid), JSON.stringify(finalNote))
 
     // Eski hatalı insert'ten kalan boş DB satırını onar
     if (s && (
@@ -464,8 +493,11 @@ export function AppProvider({ children }) {
       setAck(readJSON(ackKey(teacherId), []))
       setControls(readJSON(controlsKey(teacherId), {}))
       setLostBusinesses(readJSON(lostKey(teacherId), []))
+      setBizAddresses(readJSON(bizAddrKey(teacherId), {}))
+      setBizNotes(readJSON(bizNoteKey(teacherId), {}))
     } else {
       setGroups([]); setAck([]); setControls({}); setSeenImport(null); setLostBusinesses([])
+      setBizAddresses({}); setBizNotes({})
     }
   }, [teacherId])
 
@@ -608,6 +640,29 @@ export function AppProvider({ children }) {
     }
   }
   function persistAdmins(next)   { setAdmins(next); localStorage.setItem(ADMINS_KEY, JSON.stringify(next)) }
+
+  // İşletme bazlı düzenlenmiş adres (boş verilirse temizlenir)
+  function setBusinessAddress(bizId, addr) {
+    const next = { ...bizAddresses }
+    const v = String(addr || '').trim()
+    if (v) next[bizId] = v; else delete next[bizId]
+    setBizAddresses(next)
+    if (teacherId) {
+      localStorage.setItem(bizAddrKey(teacherId), JSON.stringify(next))
+      syncExtras(teacherId, { biz_addresses: next })
+    }
+  }
+  // İşletme bazlı koordinatör notu (boş verilirse temizlenir)
+  function setBusinessNote(bizId, note) {
+    const next = { ...bizNotes }
+    const v = String(note || '').trim()
+    if (v) next[bizId] = v; else delete next[bizId]
+    setBizNotes(next)
+    if (teacherId) {
+      localStorage.setItem(bizNoteKey(teacherId), JSON.stringify(next))
+      syncExtras(teacherId, { biz_notes: next })
+    }
+  }
   // client: hangi Supabase oturumuyla yazılacağı (öğretmen → supabase, admin → adminSupabase)
   function addLog(name, role, action, client = supabase) {
     const cur = readJSON(LOGS_KEY, [])
@@ -1066,6 +1121,10 @@ export function AppProvider({ children }) {
     ungroupedBusinesses,
     newStudents,
     lostBusinesses,
+    bizAddresses,
+    bizNotes,
+    setBusinessAddress,
+    setBusinessNote,
     hasNewImport,
     markImportSeen,
     controls,

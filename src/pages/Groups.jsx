@@ -54,12 +54,22 @@ export default function Groups() {
     return (
       <li className="rounded-lg bg-slate-50 p-2.5">
         <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
-            <p className="truncate text-xs text-slate-500">
-              {b.dal} • {b.students.length} öğrenci
-            </p>
-          </div>
+          <button
+            onClick={() => navigate(`/isletme/${b.id}`)}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left active:opacity-70"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 21V9l9-6 9 6v12M3 21h18M9 21v-6h6v6" />
+              </svg>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
+              <p className="truncate text-xs text-slate-500">
+                {b.dal} • {b.students.length} öğrenci
+              </p>
+            </div>
+          </button>
           <button
             onClick={() => setPickerBiz(pickerBiz === b.id ? null : b.id)}
             className="shrink-0 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white active:bg-blue-700"
