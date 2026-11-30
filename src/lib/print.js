@@ -8,11 +8,9 @@ const isIOS = () =>
   /iP(hone|ad|od)/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
-const isAndroid = () => /Android/i.test(navigator.userAgent)
-
-// Mobilde tarayıcı yazdırma motoru @page yönünü güvenilir uygulamaz (ör. Android
-// Chrome yatay beceri formunu dikey basar); bu yüzden jsPDF ile gerçek PDF üretiriz.
-// iOS'ta PDF paylaş ekranına verilir, Android'de dosya olarak iner.
+// iOS'ta tarayıcı yazdırma motoru (özellikle PWA'da) çalışmaz; bu yüzden iOS'ta
+// jsPDF ile gerçek PDF üretip PAYLAŞ ekranına veririz. Android ve masaüstü ise
+// native yazdırmayı (önizlemeli) kullanır.
 
 // input/textarea/select değerlerini öznitelik olarak yansıt → klonlanınca
 // kullanıcının girdiği tarih/açıklama vb. korunur.
@@ -91,12 +89,6 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-async function downloadPdf(sourceEl, filename) {
-  const pdf = await buildPdf(sourceEl)
-  if (!pdf) return
-  downloadBlob(pdf.output('blob'), filename)
-}
-
 // iOS: PDF'i doğrudan PAYLAŞ ekranına ver (Dosyalara Kaydet / Yazdır / Mail…).
 // Blob bağlantısı görünmez; paylaşım başarısızsa dosya olarak iner.
 async function sharePdf(sourceEl, filename) {
@@ -124,12 +116,7 @@ export function printSheets(sourceEl, opts = {}) {
       console.warn('PDF paylaşımı:', err)
       try { window.print() } catch { /* ignore */ }
     })
-  } else if (isAndroid()) {
-    downloadPdf(sourceEl, opts.filename).catch((err) => {
-      console.warn('PDF üretimi:', err)
-      try { window.print() } catch { /* ignore */ }
-    })
   } else {
-    window.print() // masaüstü — native yazdırma (yön doğru çalışıyor)
+    window.print() // Android + masaüstü — native yazdırma + önizleme
   }
 }
