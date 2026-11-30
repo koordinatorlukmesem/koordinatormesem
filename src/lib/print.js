@@ -35,6 +35,55 @@ function reflectValues(root) {
   })
 }
 
+// Tüm (aynı kökenli) stil kurallarını metin olarak topla (iframe için).
+function gatherCSS() {
+  let css = ''
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const rules = sheet.cssRules
+      if (!rules) continue
+      for (const r of Array.from(rules)) css += r.cssText + '\n'
+    } catch { /* cross-origin: atla */ }
+  }
+  return css
+}
+
+// iOS (HIZLI): gizli iframe'e belgeyi yazıp DOĞRUDAN yazdır. html2canvas yok →
+// anında açılır. Yön ve margin:0 açıkça dayatılır (beceri yatay, alt bilgi yok).
+function iframePrint(sourceEl, landscape) {
+  reflectValues(sourceEl)
+  const orient = landscape ? 'landscape' : 'portrait'
+  const prev = document.getElementById('mesem-print-frame')
+  if (prev) prev.remove()
+
+  const iframe = document.createElement('iframe')
+  iframe.id = 'mesem-print-frame'
+  iframe.setAttribute('aria-hidden', 'true')
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentWindow.document
+  doc.open()
+  doc.write(
+    `<!doctype html><html><head><meta charset="utf-8">` +
+    `<style>${gatherCSS()}</style>` +
+    `<style>@page{size:A4 ${orient};margin:0}html,body{margin:0;padding:0;background:#fff}` +
+    `.sheet-outer{width:auto!important;height:auto!important;margin:0!important;box-shadow:none!important;overflow:visible!important}` +
+    `.sheet-inner{transform:none!important;display:block!important}</style>` +
+    `</head><body>${sourceEl.innerHTML}</body></html>`,
+  )
+  doc.close()
+
+  const win = iframe.contentWindow
+  let printed = false
+  const go = () => { if (printed) return; printed = true; try { win.focus(); win.print() } catch { /* ignore */ } }
+  iframe.onload = () => setTimeout(go, 150)
+  setTimeout(go, 500) // onload tetiklenmezse yedek
+  const cleanup = () => setTimeout(() => iframe.remove(), 800)
+  try { win.addEventListener('afterprint', cleanup) } catch { /* ignore */ }
+  setTimeout(() => { const f = document.getElementById('mesem-print-frame'); if (f) f.remove() }, 120000)
+}
+
 // Bir A4 sayfa öğesini (klon, tam boyut) görüntüye çevir
 async function sheetToCanvas(el, html2canvas) {
   // Klonu ekranda görünmeyen, tam boyutlu bir kapta oluştur: üst öğelerdeki
@@ -104,33 +153,12 @@ async function openPdf(sourceEl, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-// iOS: PDF'i doğrudan PAYLAŞ ekranına ver (Dosyalara Kaydet / Yazdır / Mail…).
-// Blob bağlantısı görünmez; paylaşım başarısızsa dosya olarak iner.
-async function sharePdf(sourceEl, filename) {
-  const pdf = await buildPdf(sourceEl)
-  if (!pdf) return
-  const blob = pdf.output('blob')
-  const file = new File([blob], filename || 'rapor.pdf', { type: 'application/pdf' })
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: file.name })
-      return
-    }
-  } catch (err) {
-    if (err && err.name === 'AbortError') return // kullanıcı paylaşımı kapattı
-    // diğer hatalar → aşağıda dosya olarak indir
-  }
-  downloadBlob(blob, file.name)
-}
-
-// opts.filename: PDF'in adı. (Yön, sayfa sınıfından türetilir.)
+// opts.filename / opts.landscape
 export function printSheets(sourceEl, opts = {}) {
   if (!sourceEl) { window.print(); return }
   if (isIOS()) {
-    sharePdf(sourceEl, opts.filename).catch((err) => {
-      console.warn('PDF paylaşımı:', err)
-      try { window.print() } catch { /* ignore */ }
-    })
+    // HIZLI: gizli iframe ile doğrudan yazdır (html2canvas beklemesi yok).
+    iframePrint(sourceEl, !!opts.landscape)
     return
   }
 
