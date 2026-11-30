@@ -8,6 +8,13 @@ const isIOS = () =>
   /iP(hone|ad|od)/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
+const isAndroid = () => /Android/i.test(navigator.userAgent)
+
+// Mobil (iOS + Android): tarayıcı yazdırma motoru @page yönünü/kenarlığını
+// güvenilir uygulamaz (ör. Android Chrome yatay beceri formunu dikey basar).
+// Bu yüzden mobilde jsPDF ile yön garantili gerçek PDF üretiriz.
+const isMobile = () => isIOS() || isAndroid()
+
 // input/textarea/select değerlerini öznitelik olarak yansıt → klonlanınca
 // kullanıcının girdiği tarih/açıklama vb. korunur.
 function reflectValues(root) {
@@ -72,7 +79,7 @@ async function buildPdf(sourceEl) {
   return pdf
 }
 
-async function iosPdf(sourceEl, filename) {
+async function downloadPdf(sourceEl, filename) {
   const pdf = await buildPdf(sourceEl)
   if (!pdf) return
   const blob = pdf.output('blob')
@@ -92,12 +99,12 @@ async function iosPdf(sourceEl, filename) {
 // opts.filename: indirilecek PDF'in adı. (Yön, sayfa sınıfından türetilir.)
 export function printSheets(sourceEl, opts = {}) {
   if (!sourceEl) { window.print(); return }
-  if (isIOS()) {
-    iosPdf(sourceEl, opts.filename).catch((err) => {
+  if (isMobile()) {
+    downloadPdf(sourceEl, opts.filename).catch((err) => {
       console.warn('PDF üretimi:', err)
       try { window.print() } catch { /* ignore */ }
     })
   } else {
-    window.print() // masaüstü / Android — mevcut native yazdırma
+    window.print() // masaüstü — native yazdırma (yön doğru çalışıyor)
   }
 }
