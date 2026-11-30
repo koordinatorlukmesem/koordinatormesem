@@ -10,10 +10,9 @@ const isIOS = () =>
 
 const isAndroid = () => /Android/i.test(navigator.userAgent)
 
-// Mobil (iOS + Android): tarayıcı yazdırma motoru @page yönünü/kenarlığını
-// güvenilir uygulamaz (ör. Android Chrome yatay beceri formunu dikey basar).
-// Bu yüzden mobilde jsPDF ile yön garantili gerçek PDF üretiriz.
-const isMobile = () => isIOS() || isAndroid()
+// Mobilde tarayıcı yazdırma motoru @page yönünü güvenilir uygulamaz (ör. Android
+// Chrome yatay beceri formunu dikey basar); bu yüzden jsPDF ile gerçek PDF üretiriz.
+// iOS'ta PDF paylaş ekranına verilir, Android'de dosya olarak iner.
 
 // input/textarea/select değerlerini öznitelik olarak yansıt → klonlanınca
 // kullanıcının girdiği tarih/açıklama vb. korunur.
@@ -79,13 +78,9 @@ async function buildPdf(sourceEl) {
   return pdf
 }
 
-async function downloadPdf(sourceEl, filename) {
-  const pdf = await buildPdf(sourceEl)
-  if (!pdf) return
-  const blob = pdf.output('blob')
+// PDF'i dosya adıyla indir (Android / yedek). Adres çubuğunda blob görünmez.
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
-  // PDF'i DOSYA ADIYLA indir (adres çubuğunda "blob:" bağlantısı görünmez).
-  // iOS bunu İndirilenler'e / Dosyalar'a kaydeder; oradan açıp yazdırabilir.
   const a = document.createElement('a')
   a.href = url
   a.download = filename || 'rapor.pdf'
@@ -96,10 +91,40 @@ async function downloadPdf(sourceEl, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-// opts.filename: indirilecek PDF'in adı. (Yön, sayfa sınıfından türetilir.)
+async function downloadPdf(sourceEl, filename) {
+  const pdf = await buildPdf(sourceEl)
+  if (!pdf) return
+  downloadBlob(pdf.output('blob'), filename)
+}
+
+// iOS: PDF'i doğrudan PAYLAŞ ekranına ver (Dosyalara Kaydet / Yazdır / Mail…).
+// Blob bağlantısı görünmez; paylaşım başarısızsa dosya olarak iner.
+async function sharePdf(sourceEl, filename) {
+  const pdf = await buildPdf(sourceEl)
+  if (!pdf) return
+  const blob = pdf.output('blob')
+  const file = new File([blob], filename || 'rapor.pdf', { type: 'application/pdf' })
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: file.name })
+      return
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return // kullanıcı paylaşımı kapattı
+    // diğer hatalar → aşağıda dosya olarak indir
+  }
+  downloadBlob(blob, file.name)
+}
+
+// opts.filename: PDF'in adı. (Yön, sayfa sınıfından türetilir.)
 export function printSheets(sourceEl, opts = {}) {
   if (!sourceEl) { window.print(); return }
-  if (isMobile()) {
+  if (isIOS()) {
+    sharePdf(sourceEl, opts.filename).catch((err) => {
+      console.warn('PDF paylaşımı:', err)
+      try { window.print() } catch { /* ignore */ }
+    })
+  } else if (isAndroid()) {
     downloadPdf(sourceEl, opts.filename).catch((err) => {
       console.warn('PDF üretimi:', err)
       try { window.print() } catch { /* ignore */ }
