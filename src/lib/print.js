@@ -116,7 +116,22 @@ export function printSheets(sourceEl, opts = {}) {
       console.warn('PDF paylaşımı:', err)
       try { window.print() } catch { /* ignore */ }
     })
-  } else {
-    window.print() // Android + masaüstü — native yazdırma + önizleme
+    return
   }
+
+  // Android + masaüstü: native yazdırma + önizleme.
+  // Önizlemenin yön VARSAYILANINI belirleyen ADSIZ @page'i geçici olarak
+  // enjekte et; aksi halde Android Chrome adlandırılmış @page beceri'yi yön
+  // varsayılanı için dikkate almaz ve beceri formu dikey önizlenir.
+  const orient = opts.landscape ? 'landscape' : 'portrait'
+  const prev = document.getElementById('mesem-print-orient')
+  if (prev) prev.remove()
+  const style = document.createElement('style')
+  style.id = 'mesem-print-orient'
+  style.textContent = `@media print{@page{size:A4 ${orient};margin:0}}`
+  document.head.appendChild(style)
+  const cleanup = () => { const s = document.getElementById('mesem-print-orient'); if (s) s.remove() }
+  window.addEventListener('afterprint', cleanup, { once: true })
+  setTimeout(cleanup, 60000)
+  window.print()
 }
