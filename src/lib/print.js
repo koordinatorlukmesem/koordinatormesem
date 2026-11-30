@@ -72,27 +72,28 @@ async function buildPdf(sourceEl) {
   return pdf
 }
 
-async function iosPdf(sourceEl) {
+async function iosPdf(sourceEl, filename) {
   const pdf = await buildPdf(sourceEl)
   if (!pdf) return
   const blob = pdf.output('blob')
   const url = URL.createObjectURL(blob)
-  // iOS: PDF'i aç → kullanıcı Paylaş → "Dosyalara Kaydet" veya yazdır yapabilir.
-  const w = window.open(url, '_blank')
-  if (!w) {
-    // Popup engellendiyse indirme bağlantısı tetikle
-    const a = document.createElement('a')
-    a.href = url; a.download = 'rapor.pdf'
-    document.body.appendChild(a); a.click(); a.remove()
-  }
+  // PDF'i DOSYA ADIYLA indir (adres çubuğunda "blob:" bağlantısı görünmez).
+  // iOS bunu İndirilenler'e / Dosyalar'a kaydeder; oradan açıp yazdırabilir.
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename || 'rapor.pdf'
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-// opts: şu an gerekmiyor (yön sayfa sınıfından türetilir); uyumluluk için duruyor.
-export function printSheets(sourceEl /*, opts */) {
+// opts.filename: indirilecek PDF'in adı. (Yön, sayfa sınıfından türetilir.)
+export function printSheets(sourceEl, opts = {}) {
   if (!sourceEl) { window.print(); return }
   if (isIOS()) {
-    iosPdf(sourceEl).catch((err) => {
+    iosPdf(sourceEl, opts.filename).catch((err) => {
       console.warn('PDF üretimi:', err)
       try { window.print() } catch { /* ignore */ }
     })

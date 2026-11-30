@@ -81,7 +81,7 @@ export default function IsyeriFesihPrint({ students, school, onClose }) {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => printSheets(sheetsRef.current)}
+            onClick={() => printSheets(sheetsRef.current, { filename: 'isyeri-fesih.pdf' })}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold active:bg-blue-700"
           >
             PDF / Yazdır
