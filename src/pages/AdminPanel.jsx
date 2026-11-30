@@ -4,7 +4,7 @@ import { useApp } from '../lib/store.jsx'
 export default function AdminPanel() {
   const {
     school, setSchool, adminTeachersList, importExcel, adminLogout, lastImportLabel,
-    isSuperAdmin, currentAdmin, admins, logs, activityLogs, imports, addAdmin, deleteAdmin,
+    isSuperAdmin, currentAdmin, admins, logs, activityLogs, userSessions, imports, addAdmin, deleteAdmin,
   } = useApp()
   // Tüm cihazların DB kayıtları varsa onu göster; yoksa yerel kayıtlara düş
   const allLogs = activityLogs.length > 0 ? activityLogs : logs
@@ -336,9 +336,54 @@ export default function AdminPanel() {
             )}
           </section>
         )}
+
+        {/* Kullanım oturumları: ne zaman açtı, ne kadar kullandı, hangi cihaz */}
+        {isSuperAdmin && (
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <h2 className="mb-2 text-sm font-bold text-slate-700">
+              Kullanım Oturumları ({userSessions.length})
+            </h2>
+            <p className="mb-2 text-xs text-slate-400">Her açılış • süre • cihaz</p>
+            {userSessions.length === 0 ? (
+              <p className="py-3 text-center text-sm text-slate-400">Henüz oturum yok.</p>
+            ) : (
+              <ul className="max-h-96 divide-y divide-slate-100 overflow-auto">
+                {userSessions.map((s) => (
+                  <li key={s.id} className="py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-sm font-medium text-slate-800">{s.name}</p>
+                      <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                        {durationLabel(s.started_at, s.last_seen_at)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p className="truncate text-xs text-slate-500">{s.device || 'Bilinmeyen cihaz'}</p>
+                      <p className="shrink-0 text-[11px] text-slate-400">
+                        {new Date(s.started_at).toLocaleString('tr-TR', {
+                          day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+                        })}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
     </div>
   )
+}
+
+// Oturum süresi: "3 dk", "1 sa 12 dk" gibi okunur etiket
+function durationLabel(start, end) {
+  const ms = new Date(end).getTime() - new Date(start).getTime()
+  const min = Math.max(0, Math.round(ms / 60000))
+  if (min < 1) return '<1 dk'
+  if (min < 60) return `${min} dk`
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return m ? `${h} sa ${m} dk` : `${h} sa`
 }
 
 function Mini({ value, label, tone = 'slate' }) {

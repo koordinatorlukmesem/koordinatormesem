@@ -56,6 +56,29 @@ function chunk(arr, size) {
   return out
 }
 
+// Cihaz etiketi: "Android • Chrome • PWA" gibi okunur bilgi üretir.
+function deviceLabel() {
+  const ua = navigator.userAgent || ''
+  let os = 'Bilinmeyen'
+  if (/Android/i.test(ua)) os = 'Android'
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS'
+  else if (/Windows/i.test(ua)) os = 'Windows'
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS'
+  else if (/Linux/i.test(ua)) os = 'Linux'
+  let br = 'Tarayıcı'
+  if (/Edg\//i.test(ua)) br = 'Edge'
+  else if (/OPR\/|Opera/i.test(ua)) br = 'Opera'
+  else if (/SamsungBrowser/i.test(ua)) br = 'Samsung'
+  else if (/Chrome\//i.test(ua)) br = 'Chrome'
+  else if (/Firefox\//i.test(ua)) br = 'Firefox'
+  else if (/Safari/i.test(ua)) br = 'Safari'
+  let standalone = false
+  try {
+    standalone = window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true
+  } catch { /* ignore */ }
+  return `${os} • ${br}${standalone ? ' • Uygulama' : ''}`
+}
+
 // Supabase varsayılan 1000 satır limitini aşmak için tüm satırları sayfalı çek.
 // (Diff için eski işletme/öğrenci ID'lerinin TAMAMI gerekir; eksik liste
 //  1000. satırdan sonraki kayıtları yanlışlıkla "yeni" gösterir.)
@@ -77,6 +100,7 @@ export function AppProvider({ children }) {
   const [adminId, setAdminId]   = useState(() => localStorage.getItem(ADMIN_KEY))
   const [logs, setLogs]         = useState(() => readJSON(LOGS_KEY, []))
   const [activityLogs, setActivityLogs] = useState([]) // tüm cihazlar (DB) — süper admin
+  const [userSessions, setUserSessions] = useState([]) // kullanım oturumları — süper admin
   const [imports, setImports]   = useState(() => readJSON(IMPORTS_KEY, []))
   const [adminTeachersList, setAdminTeachersList] = useState([])
 
@@ -99,6 +123,8 @@ export function AppProvider({ children }) {
   const notifiedRef = useRef({ importLabel: null, biz: false, stu: false })
   // Realtime/visibility callback'lerinde stale closure olmadan teacherId'ye erişmek için
   const teacherIdRef = useRef(null)
+  // Aktif kullanım oturumu (user_sessions satır id'si)
+  const sessionRowRef = useRef(null)
 
   const currentAdmin  = useMemo(() => admins.find((a) => a.id === adminId) || null, [admins, adminId])
   const isAdmin       = !!currentAdmin
@@ -148,8 +174,9 @@ export function AppProvider({ children }) {
         .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     )
 
-    // Tüm cihaz giriş/çıkış kayıtlarını yükle (süper admin görüntüler)
+    // Tüm cihaz giriş/çıkış kayıtlarını + kullanım oturumlarını yükle (süper admin)
     loadActivityLogs()
+    loadUserSessions()
   }
 
   // ---- adminSupabase oturumunu sağla (varsa kullan, yoksa yenile) ----
@@ -384,6 +411,52 @@ export function AppProvider({ children }) {
   // teacherIdRef'i güncel tut (Realtime/visibility callback'leri stale closure'dan etkilenmesin)
   useEffect(() => { teacherIdRef.current = teacherId }, [teacherId])
 
+  // ---- kullanım oturumu: her açılışta kaydet, süreyi takip et ----
+  // Öğretmen oturumu aktifken (uygulama açık) bir user_sessions satırı açılır;
+  // periyodik ve sayfa gizlenince last_seen_at güncellenir → süre = last_seen - started.
+  useEffect(() => {
+    if (!authReady || !teacherId) return
+    let active = true
+    let intervalId = null
+    const name = teachersList.find((t) => t.id === teacherId)?.name || teacherId
+
+    const touch = () => {
+      if (!sessionRowRef.current) return
+      supabase
+        .from('user_sessions')
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq('id', sessionRowRef.current)
+        .then(({ error }) => error && console.warn('oturum güncelle:', error.message))
+    }
+    const onVisible = () => { if (document.visibilityState === 'hidden') touch() }
+
+    ;(async () => {
+      const { data, error } = await supabase
+        .from('user_sessions')
+        .insert({
+          teacher_id: teacherId, name,
+          device: deviceLabel(), user_agent: navigator.userAgent || '',
+        })
+        .select('id')
+        .single()
+      if (error) { console.warn('oturum başlat:', error.message); return }
+      if (!active) return
+      sessionRowRef.current = data.id
+      intervalId = setInterval(touch, 60_000)
+      document.addEventListener('visibilitychange', onVisible)
+      window.addEventListener('pagehide', touch)
+    })()
+
+    return () => {
+      active = false
+      if (intervalId) clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pagehide', touch)
+      touch() // son görülme zamanını kaydet
+      sessionRowRef.current = null
+    }
+  }, [authReady, teacherId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ---- öğretmen başına yerel veriler ----
   useEffect(() => {
     if (teacherId) {
@@ -556,6 +629,17 @@ export function AppProvider({ children }) {
       .limit(300)
     if (error) { console.warn('activity logs yükleme:', error.message); return }
     setActivityLogs(data || [])
+  }
+
+  // ---- kullanım oturumlarını DB'den yükle (admin) ----
+  async function loadUserSessions() {
+    const { data, error } = await adminSupabase
+      .from('user_sessions')
+      .select('*')
+      .order('started_at', { ascending: false })
+      .limit(300)
+    if (error) { console.warn('user sessions yükleme:', error.message); return }
+    setUserSessions(data || [])
   }
 
   function toggleControl(businessId) {
@@ -993,6 +1077,7 @@ export function AppProvider({ children }) {
     admins,
     logs,
     activityLogs,
+    userSessions,
     imports,
     adminTeachersList,
     login,
