@@ -460,17 +460,22 @@ export function AppProvider({ children }) {
     const onVisible = () => { if (document.visibilityState === 'hidden') touch() }
 
     ;(async () => {
-      const { data, error } = await supabase
+      // Satır id'sini istemcide üret: öğretmenin user_sessions'ta okuma izni yok,
+      // bu yüzden .select() ile geri okuyamayız; id'yi biz verip update'te kullanırız.
+      const sid = (crypto?.randomUUID?.() ||
+        'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0
+          return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
+        }))
+      const { error } = await supabase
         .from('user_sessions')
         .insert({
-          teacher_id: teacherId, name,
+          id: sid, teacher_id: teacherId, name,
           device: deviceLabel(), user_agent: navigator.userAgent || '',
         })
-        .select('id')
-        .single()
       if (error) { console.warn('oturum başlat:', error.message); return }
       if (!active) return
-      sessionRowRef.current = data.id
+      sessionRowRef.current = sid
       intervalId = setInterval(touch, 60_000)
       document.addEventListener('visibilitychange', onVisible)
       window.addEventListener('pagehide', touch)
