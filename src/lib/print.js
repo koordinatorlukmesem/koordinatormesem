@@ -45,17 +45,27 @@ const TOOLBAR = `
   @media print{.print-bar{display:none!important}}
 </style>`
 
+// Tüm (aynı kökenli) stil kurallarını metin olarak topla. Böylece yeni belge
+// dış CSS yüklemesini BEKLEMEDEN senkron render olur; print() dokunuşla aynı
+// anda çağrılınca iOS paneli ilk seferde açılır.
+function gatherCSS() {
+  let css = ''
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const rules = sheet.cssRules
+      if (!rules) continue
+      for (const r of Array.from(rules)) css += r.cssText + '\n'
+    } catch { /* cross-origin sayfa: atla */ }
+  }
+  return css
+}
+
 function buildDocHTML(sourceEl, withToolbar) {
   reflectValues(sourceEl)
-  // Stilleri kopyala. <link> href'ini MUTLAK yap: yeni sekmede (about:blank)
-  // göreli/kök yollar çözülmeyebilir; n.href zaten tam URL verir.
-  const head = Array.from(
-    document.querySelectorAll('style, link[rel="stylesheet"]'),
-  ).map((n) => (n.tagName === 'LINK' ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML))
-    .join('\n')
   const bar = withToolbar ? TOOLBAR : ''
   return `<!doctype html><html><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width,initial-scale=1">${head}` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<style>${gatherCSS()}</style>` +
     `</head><body>${bar}${sourceEl.innerHTML}</body></html>`
 }
 
@@ -85,10 +95,11 @@ export function printSheets(sourceEl) {
     return
   }
 
-  // iOS: yeni sekmede, kendi PDF/Yazdır + Kapat butonlarıyla aç.
-  // Otomatik yazdırma iOS'ta güvenilmez; kullanıcı butona basınca iOS'un
-  // kendi paneli açılır ve "Kapat" ile sekmeden çıkılır.
+  // iOS: yeni sekmeyi aç, CSS gömülü belgeyi senkron yaz ve AYNI dokunuş
+  // bağlamında print() çağır → PDF/Yazdır paneli ilk dokunuşta gelir.
+  // Toolbar yedek olarak kalır (panel kapanınca yeniden yazdır / sekmeyi kapat).
   const w = window.open('', '_blank')
   if (!w) { iframePrint(sourceEl); return } // popup engellendiyse iframe'e düş
   w.document.open(); w.document.write(buildDocHTML(sourceEl, true)); w.document.close()
+  try { w.focus(); w.print() } catch { /* ignore */ }
 }
