@@ -1,8 +1,10 @@
 // Yazdırma / PDF üretimi.
-// - Masaüstü / Android: window.print() (mevcut @media print düzeni, sorunsuz).
-// - iOS (Safari ve özellikle PWA): iOS'un yazdırma motoru PWA'da çalışmaz, bu
-//   yüzden işletim sistemine HİÇ bağlı olmadan html2canvas + jsPDF ile gerçek
-//   bir PDF üretir ve açarız. Ölçek tam A4 (mm) olduğundan bozulmaz.
+// - Masaüstü + Android (dikey formlar): window.print() (native önizleme).
+// - Android beceri (yatay): native yön yapamadığından jsPDF ile üretip önizleme.
+// - iOS (Safari + PWA): iOS yazdırma motoru yönü/kenar boşluğunu/ölçeği bozar ve
+//   alt bilgiyi (URL/tarih) kaldırtmaz; bu yüzden jsPDF ile TAM A4, yönü doğru,
+//   alt bilgisiz gerçek PDF üretir ve paylaşırız. Hız için kütüphaneler önden
+//   yüklenir ve üretim sırasında gösterge çıkar.
 
 const isIOS = () =>
   /iP(hone|ad|od)/.test(navigator.userAgent) ||
@@ -10,10 +12,18 @@ const isIOS = () =>
 
 const isAndroid = () => /Android/i.test(navigator.userAgent)
 
-// iOS'ta tarayıcı yazdırma motoru (özellikle PWA'da) çalışmaz; bu yüzden iOS'ta
-// jsPDF ile gerçek PDF üretip PAYLAŞ ekranına veririz. Android Chrome yatay
-// yönü native önizlemede uygulamadığından, yatay form (beceri) Android'de jsPDF
-// ile üretilip önizleme olarak açılır. Diğerleri + masaüstü native yazdırma.
+// Kütüphaneleri (jspdf + html2canvas) önden yükle → ilk yazdırma hızlı olsun.
+let _libs = null
+function loadLibs() {
+  if (!_libs) {
+    _libs = Promise.all([import('jspdf'), import('html2canvas')])
+      .then(([jspdf, h2c]) => ({ jsPDF: jspdf.default, html2canvas: h2c.default }))
+  }
+  return _libs
+}
+export function preloadPdf() {
+  if (isIOS() || isAndroid()) loadLibs().catch(() => { _libs = null })
+}
 
 // input/textarea/select değerlerini öznitelik olarak yansıt → klonlanınca
 // kullanıcının girdiği tarih/açıklama vb. korunur.
@@ -35,59 +45,8 @@ function reflectValues(root) {
   })
 }
 
-// Tüm (aynı kökenli) stil kurallarını metin olarak topla (iframe için).
-function gatherCSS() {
-  let css = ''
-  for (const sheet of Array.from(document.styleSheets)) {
-    try {
-      const rules = sheet.cssRules
-      if (!rules) continue
-      for (const r of Array.from(rules)) css += r.cssText + '\n'
-    } catch { /* cross-origin: atla */ }
-  }
-  return css
-}
-
-// iOS (HIZLI): gizli iframe'e belgeyi yazıp DOĞRUDAN yazdır. html2canvas yok →
-// anında açılır. Yön ve margin:0 açıkça dayatılır (beceri yatay, alt bilgi yok).
-function iframePrint(sourceEl, landscape) {
-  reflectValues(sourceEl)
-  const orient = landscape ? 'landscape' : 'portrait'
-  const prev = document.getElementById('mesem-print-frame')
-  if (prev) prev.remove()
-
-  const iframe = document.createElement('iframe')
-  iframe.id = 'mesem-print-frame'
-  iframe.setAttribute('aria-hidden', 'true')
-  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;'
-  document.body.appendChild(iframe)
-
-  const doc = iframe.contentWindow.document
-  doc.open()
-  doc.write(
-    `<!doctype html><html><head><meta charset="utf-8">` +
-    `<style>${gatherCSS()}</style>` +
-    `<style>@page{size:A4 ${orient};margin:0}html,body{margin:0;padding:0;background:#fff}` +
-    `.sheet-outer{width:auto!important;height:auto!important;margin:0!important;box-shadow:none!important;overflow:visible!important}` +
-    `.sheet-inner{transform:none!important;display:block!important}</style>` +
-    `</head><body>${sourceEl.innerHTML}</body></html>`,
-  )
-  doc.close()
-
-  const win = iframe.contentWindow
-  let printed = false
-  const go = () => { if (printed) return; printed = true; try { win.focus(); win.print() } catch { /* ignore */ } }
-  iframe.onload = () => setTimeout(go, 150)
-  setTimeout(go, 500) // onload tetiklenmezse yedek
-  const cleanup = () => setTimeout(() => iframe.remove(), 800)
-  try { win.addEventListener('afterprint', cleanup) } catch { /* ignore */ }
-  setTimeout(() => { const f = document.getElementById('mesem-print-frame'); if (f) f.remove() }, 120000)
-}
-
-// Bir A4 sayfa öğesini (klon, tam boyut) görüntüye çevir
+// Bir A4 sayfa öğesini (klon, tam boyut) görüntüye çevir.
 async function sheetToCanvas(el, html2canvas) {
-  // Klonu ekranda görünmeyen, tam boyutlu bir kapta oluştur: üst öğelerdeki
-  // önizleme ölçeği (transform) yakalamayı bozmasın.
   const holder = document.createElement('div')
   holder.style.cssText = 'position:fixed;left:-10000px;top:0;z-index:-1;background:#fff;'
   const clone = el.cloneNode(true)
@@ -96,7 +55,7 @@ async function sheetToCanvas(el, html2canvas) {
   document.body.appendChild(holder)
   try {
     return await html2canvas(clone, {
-      scale: 2, backgroundColor: '#ffffff', useCORS: true,
+      scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
       windowWidth: clone.scrollWidth, windowHeight: clone.scrollHeight,
     })
   } finally {
@@ -104,12 +63,11 @@ async function sheetToCanvas(el, html2canvas) {
   }
 }
 
-// Formlardan A4 PDF üret (iOS). Her sayfa kendi yönünde (beceri yatay, fesih dikey).
+// Formlardan TAM A4 PDF üret. Her sayfa kendi yönünde (beceri yatay, fesih dikey).
+// Görüntü sayfaya oranını koruyarak sığdırılır (taşma/kesilme olmaz).
 async function buildPdf(sourceEl) {
   reflectValues(sourceEl)
-  const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
-    import('jspdf'), import('html2canvas'),
-  ])
+  const { jsPDF, html2canvas } = await loadLibs()
   const sheets = Array.from(sourceEl.querySelectorAll('.a4-sheet, .fesih-sheet, .isyeri-sheet'))
   if (!sheets.length) return null
 
@@ -123,12 +81,16 @@ async function buildPdf(sourceEl) {
     const img = canvas.toDataURL('image/jpeg', 0.92)
     if (!pdf) pdf = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4' })
     else pdf.addPage('a4', orient)
-    pdf.addImage(img, 'JPEG', 0, 0, pw, ph)
+    // Oranı koru: görüntüyü sayfaya ortalayarak sığdır (taşma yok).
+    const ratio = Math.min(pw / canvas.width, ph / canvas.height)
+    const w = canvas.width * ratio
+    const h = canvas.height * ratio
+    pdf.addImage(img, 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h)
   }
   return pdf
 }
 
-// PDF'i dosya adıyla indir (Android / yedek). Adres çubuğunda blob görünmez.
+// PDF'i dosya adıyla indir (yedek). Adres çubuğunda blob görünmez.
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -141,8 +103,7 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-// Android (yatay form): PDF'i önizleme olarak aç → kullanıcı görür, oradan
-// indirir/yazdırır. Yeni sekme açılamazsa dosya olarak iner.
+// Android (yatay form): PDF'i önizleme olarak aç.
 async function openPdf(sourceEl, filename) {
   const pdf = await buildPdf(sourceEl)
   if (!pdf) return
@@ -153,29 +114,60 @@ async function openPdf(sourceEl, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
+// Üretim göstergesi
+function showSpinner() {
+  if (document.getElementById('mesem-pdf-spinner')) return
+  const d = document.createElement('div')
+  d.id = 'mesem-pdf-spinner'
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);color:#fff;font:600 16px system-ui,sans-serif'
+  d.textContent = 'PDF hazırlanıyor…'
+  document.body.appendChild(d)
+}
+function hideSpinner() { const d = document.getElementById('mesem-pdf-spinner'); if (d) d.remove() }
+
+// iOS: gerçek PDF üret, paylaş ekranına ver (Dosyalara Kaydet / Yazdır / gönder).
+// Safari ve PWA'da çalışır; yön doğru, alt bilgi yok, içerik sığar.
+async function iosPdf(sourceEl, filename) {
+  showSpinner()
+  try {
+    const pdf = await buildPdf(sourceEl)
+    if (!pdf) return
+    const blob = pdf.output('blob')
+    const file = new File([blob], filename || 'rapor.pdf', { type: 'application/pdf' })
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: file.name }); return }
+      catch (err) { if (err && err.name === 'AbortError') return }
+    }
+    downloadBlob(blob, file.name)
+  } finally {
+    hideSpinner()
+  }
+}
+
 // opts.filename / opts.landscape
 export function printSheets(sourceEl, opts = {}) {
   if (!sourceEl) { window.print(); return }
-  if (isIOS()) {
-    // HIZLI: gizli iframe ile doğrudan yazdır (html2canvas beklemesi yok).
-    iframePrint(sourceEl, !!opts.landscape)
-    return
-  }
 
-  // Android'de yatay form (beceri): native önizleme yatay yapılamadığından
-  // jsPDF ile üret ve önizleme olarak aç.
-  if (isAndroid() && opts.landscape) {
-    openPdf(sourceEl, opts.filename).catch((err) => {
+  if (isIOS()) {
+    iosPdf(sourceEl, opts.filename).catch((err) => {
+      hideSpinner()
       console.warn('PDF üretimi:', err)
       try { window.print() } catch { /* ignore */ }
     })
     return
   }
 
+  // Android'de yatay form (beceri): native yön yapılamadığından jsPDF önizleme.
+  if (isAndroid() && opts.landscape) {
+    showSpinner()
+    openPdf(sourceEl, opts.filename)
+      .catch((err) => { console.warn('PDF üretimi:', err); try { window.print() } catch { /* ignore */ } })
+      .finally(hideSpinner)
+    return
+  }
+
   // Android (dikey formlar) + masaüstü: native yazdırma + önizleme.
-  // Önizlemenin yön VARSAYILANINI belirleyen ADSIZ @page'i geçici olarak
-  // enjekte et; aksi halde Android Chrome adlandırılmış @page beceri'yi yön
-  // varsayılanı için dikkate almaz ve beceri formu dikey önizlenir.
+  // Yön varsayılanını belirleyen ADSIZ @page'i geçici enjekte et.
   const orient = opts.landscape ? 'landscape' : 'portrait'
   const prev = document.getElementById('mesem-print-orient')
   if (prev) prev.remove()

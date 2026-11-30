@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import ScaledPage from './ScaledPage.jsx'
-import { printSheets } from '../lib/print.js'
+import { printSheets, preloadPdf } from '../lib/print.js'
 
 const today = new Date().toISOString().slice(0, 10)
 
@@ -85,6 +85,7 @@ function FesihForm({ s, school }) {
 
 export default function OgretmenFesihPrint({ students, school, onClose }) {
   const sheetsRef = useRef(null)
+  useEffect(() => { preloadPdf() }, [])
   return createPortal(
     <div className="print-overlay">
       <div className="no-print sticky top-0 z-10 flex items-center justify-between gap-2 bg-slate-800 px-4 py-3 text-white">

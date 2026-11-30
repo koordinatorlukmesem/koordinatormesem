@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import ScaledPage from './ScaledPage.jsx'
-import { printSheets } from '../lib/print.js'
+import { printSheets, preloadPdf } from '../lib/print.js'
 
 // Değerlendirme bölümleri (puanlar elle doldurulacak)
 const SECTIONS = [
@@ -159,6 +159,7 @@ function pair(list) {
 export default function BeceriFormPrint({ students, onClose }) {
   const sheets = pair(students)
   const sheetsRef = useRef(null)
+  useEffect(() => { preloadPdf() }, [])
 
   return createPortal(
     <div className="print-overlay">
