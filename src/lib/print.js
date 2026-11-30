@@ -42,16 +42,26 @@ function gatherCSS() {
   return css
 }
 
-function buildDocHTML(sourceEl) {
+function buildDocHTML(sourceEl, landscape) {
   reflectValues(sourceEl)
+  // iOS Safari adlandırılmış @page ve "size" desteğini zayıf uygular; bu yüzden
+  // yönü ve sıfır kenar boşluğunu açık ve üst düzey @page ile DAYATIYORUZ.
+  // margin:0 → tarayıcının URL/tarih alt bilgisi basılmaz.
+  const orient = landscape ? 'landscape' : 'portrait'
+  const override = `<style>
+    @page{size:A4 ${orient};margin:0}
+    html,body{margin:0;padding:0;background:#fff}
+    .sheet-outer{width:auto!important;height:auto!important;margin:0!important;box-shadow:none!important;overflow:visible!important}
+    .sheet-inner{transform:none!important;display:block!important}
+  </style>`
   return `<!doctype html><html><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<style>${gatherCSS()}</style>` +
+    `<style>${gatherCSS()}</style>${override}` +
     `</head><body>${sourceEl.innerHTML}</body></html>`
 }
 
 // iOS: gizli iframe'e belgeyi yazıp yazdır. Yeni sekme açılmaz.
-function iframePrint(sourceEl) {
+function iframePrint(sourceEl, landscape) {
   const prev = document.getElementById('mesem-print-frame')
   if (prev) prev.remove()
 
@@ -63,7 +73,7 @@ function iframePrint(sourceEl) {
 
   const doc = iframe.contentWindow.document
   doc.open()
-  doc.write(buildDocHTML(sourceEl))
+  doc.write(buildDocHTML(sourceEl, landscape))
   doc.close()
 
   const win = iframe.contentWindow
@@ -82,8 +92,9 @@ function iframePrint(sourceEl) {
   setTimeout(() => { const f = document.getElementById('mesem-print-frame'); if (f) f.remove() }, 120000)
 }
 
-export function printSheets(sourceEl) {
+// opts.landscape: form A4 yatay mı (beceri formu) yoksa dikey mi (fesih formları)
+export function printSheets(sourceEl, opts = {}) {
   if (!sourceEl) { window.print(); return }
-  if (isIOS()) iframePrint(sourceEl)
+  if (isIOS()) iframePrint(sourceEl, !!opts.landscape)
   else window.print() // masaüstü / Android
 }

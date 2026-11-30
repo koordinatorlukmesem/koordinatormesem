@@ -169,7 +169,7 @@ export default function BeceriFormPrint({ students, onClose }) {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => printSheets(sheetsRef.current)}
+            onClick={() => printSheets(sheetsRef.current, { landscape: true })}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold active:bg-blue-700"
           >
             PDF / Yazdır
