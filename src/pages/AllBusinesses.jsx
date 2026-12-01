@@ -6,8 +6,8 @@ import PageHeader from '../components/PageHeader.jsx'
 export default function AllBusinesses() {
   const { allBusinesses, loadAllRoster, teachers } = useApp()
   const [q, setQ] = useState('')
-  const [teacherFilter, setTeacherFilter] = useState('')
-  const [dalFilter, setDalFilter] = useState('')
+  const [teacherFilters, setTeacherFilters] = useState([]) // çoklu koordinatör öğretmen
+  const [dalFilters, setDalFilters] = useState([])         // çoklu dal
   const [showFilters, setShowFilters] = useState(false)
   const [loading, setLoading] = useState(allBusinesses.length === 0)
 
@@ -35,14 +35,18 @@ export default function AllBusinesses() {
   const filtered = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase('tr')
     return allBusinesses.filter((b) => {
-      if (teacherFilter && b.teacherId !== teacherFilter) return false
-      if (dalFilter && b.dal !== dalFilter) return false
+      if (teacherFilters.length && !teacherFilters.includes(b.teacherId)) return false
+      if (dalFilters.length && !dalFilters.includes(b.dal)) return false
       if (needle && !b.name.toLocaleLowerCase('tr').includes(needle)) return false
       return true
     })
-  }, [allBusinesses, q, teacherFilter, dalFilter])
+  }, [allBusinesses, q, teacherFilters, dalFilters])
 
-  const activeFilters = (teacherFilter ? 1 : 0) + (dalFilter ? 1 : 0)
+  const activeFilters = teacherFilters.length + dalFilters.length
+
+  // bir değeri çoklu-seçim dizisine ekle/çıkar
+  const toggle = (arr, setArr, val) =>
+    setArr(arr.includes(val) ? arr.filter((x) => x !== val) : [...arr, val])
 
   return (
     <div>
@@ -89,34 +93,54 @@ export default function AllBusinesses() {
           {showFilters && (
             <div className="space-y-3 border-t border-slate-100 p-3">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-500">Koordinatör Öğretmen</label>
-                <select
-                  value={teacherFilter}
-                  onChange={(e) => setTeacherFilter(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="">Tümü</option>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-500">
+                  Koordinatör Öğretmen {teacherFilters.length > 0 && `(${teacherFilters.length})`}
+                </label>
+                <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
+                  {teachers.map((t) => {
+                    const on = teacherFilters.includes(t.id)
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => toggle(teacherFilters, setTeacherFilters, t.id)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                          on
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-slate-300 bg-white text-slate-600 active:bg-slate-50'
+                        }`}
+                      >
+                        {t.name}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-500">Dal</label>
-                <select
-                  value={dalFilter}
-                  onChange={(e) => setDalFilter(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="">Tümü</option>
-                  {dals.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-500">
+                  Dal {dalFilters.length > 0 && `(${dalFilters.length})`}
+                </label>
+                <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
+                  {dals.map((d) => {
+                    const on = dalFilters.includes(d)
+                    return (
+                      <button
+                        key={d}
+                        onClick={() => toggle(dalFilters, setDalFilters, d)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                          on
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-slate-300 bg-white text-slate-600 active:bg-slate-50'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
               {activeFilters > 0 && (
                 <button
-                  onClick={() => { setTeacherFilter(''); setDalFilter('') }}
+                  onClick={() => { setTeacherFilters([]); setDalFilters([]) }}
                   className="w-full rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-500 active:bg-slate-50"
                 >
                   Filtreleri Temizle
