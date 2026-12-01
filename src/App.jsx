@@ -6,6 +6,8 @@ import AdminLogin from './pages/AdminLogin.jsx'
 import AdminPanel from './pages/AdminPanel.jsx'
 import Home from './pages/Home.jsx'
 import BusinessDetail from './pages/BusinessDetail.jsx'
+import AllBusinesses from './pages/AllBusinesses.jsx'
+import BusinessView from './pages/BusinessView.jsx'
 import Groups from './pages/Groups.jsx'
 import GroupDetail from './pages/GroupDetail.jsx'
 import Reports from './pages/Reports.jsx'
@@ -51,6 +53,8 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/isletme/:id" element={<BusinessDetail />} />
+          <Route path="/liste" element={<AllBusinesses />} />
+          <Route path="/liste/:id" element={<BusinessView />} />
           <Route path="/gruplar" element={<Groups />} />
           <Route path="/gruplar/:id" element={<GroupDetail />} />
           <Route path="/raporlar" element={<Reports />} />

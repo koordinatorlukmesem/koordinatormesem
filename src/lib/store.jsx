@@ -114,6 +114,10 @@ export function AppProvider({ children }) {
   const [terminated, setTerminated] = useState([])
   const [authReady, setAuthReady]   = useState(false)
 
+  // --- okul geneli (Profil → Son Yüklenen Liste): tüm işletmeler + okul geneli adresler ---
+  const [allBusinesses, setAllBusinesses] = useState([])
+  const [allBizAddresses, setAllBizAddresses] = useState({})
+
   // --- öğretmen başına yerel ---
   const [groups, setGroups]     = useState([])
   const [ack, setAck]           = useState([])
@@ -331,6 +335,28 @@ export function AppProvider({ children }) {
         .eq('teacher_id', tid)
         .then(({ error }) => error && console.warn('state repair:', error.message))
     }
+  }
+
+  // ---- okul geneli tüm işletme listesi (Profil → Son Yüklenen Liste) ----
+  // RLS artık giriş yapmış her öğretmene TÜM işletme/öğrenci OKUMA izni verir
+  // (all_businesses_read.sql). Düzenlenmiş adresler get_biz_addresses RPC ile
+  // okul geneli okunur; kişisel notlar paylaşılmaz. Öğrenciler liste için
+  // yüklenmez (detayda işletme bazında ayrıca çekilir) — liste hafif kalır.
+  async function loadAllRoster() {
+    const [{ data: biz, error }, addrRes] = await Promise.all([
+      supabase.from('businesses').select('*'),
+      supabase.rpc('get_biz_addresses'),
+    ])
+    if (error) { console.warn('tüm işletme listesi:', error.message); return [] }
+    const list = (biz || []).map((b) => mapBusiness(b, {}))
+    list.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
+    setAllBusinesses(list)
+    // RPC henüz çalıştırılmadıysa (all_businesses_read.sql yoksa) hatayı yut:
+    // adresler gösterilmez, Excel adresi gösterilmeye devam eder.
+    if (!addrRes.error && addrRes.data && typeof addrRes.data === 'object') {
+      setAllBizAddresses(addrRes.data)
+    }
+    return list
   }
 
   // ---- başlangıç: public veriler + öğretmen oturumu ----
@@ -797,6 +823,7 @@ export function AppProvider({ children }) {
 
   // ---- selectors ----
   const getBusiness = (id) => businesses.find((b) => b.id === id) || null
+  const getAnyBusiness = (id) => allBusinesses.find((b) => b.id === id) || null
 
   // ---- gruplar ----
   function createGroup(name) {
@@ -1121,6 +1148,10 @@ export function AppProvider({ children }) {
     teacher,
     businesses,
     terminated,
+    allBusinesses,
+    allBizAddresses,
+    loadAllRoster,
+    getAnyBusiness,
     groups,
     newBusinesses,
     ungroupedBusinesses,

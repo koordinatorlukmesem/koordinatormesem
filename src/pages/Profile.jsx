@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useApp } from '../lib/store.jsx'
 
 export default function Profile() {
@@ -52,9 +53,12 @@ export default function Profile() {
           </div>
         </div>
 
-        {/* Son yüklenen Excel dosyası */}
+        {/* Son yüklenen Excel dosyası — tıklanınca okul geneli tüm işletme listesi */}
         {lastImportFile && (
-          <div className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm">
+          <Link
+            to="/liste"
+            className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm active:bg-slate-50"
+          >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
               <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M14 3v4a1 1 0 001 1h4" />
@@ -69,7 +73,10 @@ export default function Profile() {
                 <p className="text-xs text-slate-500">{lastImportLabel} tarihli</p>
               )}
             </div>
-          </div>
+            <svg className="h-5 w-5 shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </Link>
         )}
 
         {/* Şifre değiştir (akordiyon) */}
