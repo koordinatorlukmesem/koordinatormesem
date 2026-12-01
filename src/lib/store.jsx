@@ -343,17 +343,23 @@ export function AppProvider({ children }) {
   // okul geneli okunur; kişisel notlar paylaşılmaz. Öğrenciler liste için
   // yüklenmez (detayda işletme bazında ayrıca çekilir) — liste hafif kalır.
   async function loadAllRoster() {
-    const [{ data: biz, error }, addrRes] = await Promise.all([
-      supabase.from('businesses').select('*'),
-      supabase.rpc('get_biz_addresses'),
-    ])
-    if (error) { console.warn('tüm işletme listesi:', error.message); return [] }
+    // Supabase varsayılan 1000 satır limitini aşmak için TÜM işletmeleri sayfalı çek.
+    let biz, addrRes
+    try {
+      [biz, addrRes] = await Promise.all([
+        fetchAllRows(supabase, 'businesses', '*'),
+        supabase.rpc('get_biz_addresses'),
+      ])
+    } catch (e) {
+      console.warn('tüm işletme listesi:', e.message)
+      return []
+    }
     const list = (biz || []).map((b) => mapBusiness(b, {}))
     list.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
     setAllBusinesses(list)
     // RPC henüz çalıştırılmadıysa (all_businesses_read.sql yoksa) hatayı yut:
     // adresler gösterilmez, Excel adresi gösterilmeye devam eder.
-    if (!addrRes.error && addrRes.data && typeof addrRes.data === 'object') {
+    if (addrRes && !addrRes.error && addrRes.data && typeof addrRes.data === 'object') {
       setAllBizAddresses(addrRes.data)
     }
     return list
