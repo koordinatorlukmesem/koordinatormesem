@@ -36,14 +36,22 @@ export default function AllBusinesses() {
     return [...set].sort((a, b) => a.localeCompare(b, 'tr'))
   }, [allBusinesses])
 
+  // İşletme adı VEYA öğrenci ad/soyadı ile arama. Eşleşen öğrenci adları
+  // satırda gösterilmek üzere birlikte döndürülür.
   const filtered = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase('tr')
-    return allBusinesses.filter((b) => {
-      if (teacherFilters.length && !teacherFilters.includes(b.teacherId)) return false
-      if (dalFilters.length && !dalFilters.includes(b.dal)) return false
-      if (needle && !b.name.toLocaleLowerCase('tr').includes(needle)) return false
-      return true
-    })
+    const out = []
+    for (const b of allBusinesses) {
+      if (teacherFilters.length && !teacherFilters.includes(b.teacherId)) continue
+      if (dalFilters.length && !dalFilters.includes(b.dal)) continue
+      if (!needle) { out.push({ b, matched: [] }); continue }
+      const nameHit = b.name.toLocaleLowerCase('tr').includes(needle)
+      const matched = (b.studentNames || []).filter(
+        (n) => n.toLocaleLowerCase('tr').includes(needle),
+      )
+      if (nameHit || matched.length) out.push({ b, matched })
+    }
+    return out
   }, [allBusinesses, q, teacherFilters, dalFilters])
 
   const activeFilters = teacherFilters.length + dalFilters.length
@@ -85,7 +93,7 @@ export default function AllBusinesses() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="İşletme ara..."
+            placeholder="İşletme veya öğrenci ara..."
             className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-sm outline-none focus:border-blue-500"
           />
         </div>
@@ -217,7 +225,7 @@ export default function AllBusinesses() {
           <div className="rounded-xl bg-white p-6 text-center text-sm text-slate-400">Yükleniyor…</div>
         ) : (
           <ul className="space-y-2">
-            {filtered.map((b) => (
+            {filtered.map(({ b, matched }) => (
               <li key={b.id}>
                 <Link
                   to={`/liste/${b.id}`}
@@ -233,6 +241,11 @@ export default function AllBusinesses() {
                     <p className="truncate text-xs text-slate-500">
                       {b.dal || '—'} • {teacherName[b.teacherId] || 'Bilinmiyor'}
                     </p>
+                    {matched.length > 0 && (
+                      <p className="truncate text-xs font-medium text-emerald-600">
+                        👤 {matched.slice(0, 3).join(', ')}{matched.length > 3 ? ` +${matched.length - 3}` : ''}
+                      </p>
+                    )}
                   </div>
                   <svg className="h-5 w-5 shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />

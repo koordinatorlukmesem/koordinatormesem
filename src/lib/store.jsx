@@ -343,18 +343,24 @@ export function AppProvider({ children }) {
   // okul geneli okunur; kişisel notlar paylaşılmaz. Öğrenciler liste için
   // yüklenmez (detayda işletme bazında ayrıca çekilir) — liste hafif kalır.
   async function loadAllRoster() {
-    // Supabase varsayılan 1000 satır limitini aşmak için TÜM işletmeleri sayfalı çek.
-    let biz, addrRes
+    // Supabase varsayılan 1000 satır limitini aşmak için TÜM işletme + öğrencileri
+    // sayfalı çek. Öğrencilerden yalnız arama/gösterim için gereken sütunlar
+    // (id, business_id, name) çekilir — yük küçük kalsın.
+    let biz, stu, addrRes
     try {
-      [biz, addrRes] = await Promise.all([
+      [biz, stu, addrRes] = await Promise.all([
         fetchAllRows(supabase, 'businesses', '*'),
+        fetchAllRows(supabase, 'students', 'id, business_id, name'),
         supabase.rpc('get_biz_addresses'),
       ])
     } catch (e) {
       console.warn('tüm işletme listesi:', e.message)
       return []
     }
-    const list = (biz || []).map((b) => mapBusiness(b, {}))
+    // İşletme bazında öğrenci ad-soyadları (öğrenci adı/soyadıyla arama için)
+    const namesByBiz = {}
+    for (const s of stu || []) (namesByBiz[s.business_id] ||= []).push(s.name || '')
+    const list = (biz || []).map((b) => ({ ...mapBusiness(b, {}), studentNames: namesByBiz[b.id] || [] }))
     list.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
     setAllBusinesses(list)
     // RPC henüz çalıştırılmadıysa (all_businesses_read.sql yoksa) hatayı yut:
