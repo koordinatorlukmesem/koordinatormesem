@@ -1,18 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../lib/store.jsx'
 
 export default function Profile() {
-  const { teacher, school, logout, changePin, lastImportFile, lastImportLabel, businesses } = useApp()
-
-  // Sayıları teachers tablosundaki sayaçtan değil, O AN yüklü listeden hesapla.
-  // Böylece yeni liste yüklenip businesses yenilendiğinde (realtime/ön plana dönüş)
-  // İşletme/Öğrenci sayıları her zaman güncel listeyle birebir olur.
-  const businessCount = businesses.length
-  const studentCount = useMemo(
-    () => businesses.reduce((n, b) => n + b.students.length, 0),
-    [businesses],
-  )
+  // Sayaçlar store'dan gelir (Ana Sayfa ile aynı ortak kaynak → aynı anda güncellenir)
+  const { teacher, school, logout, changePin, lastImportFile, lastImportLabel,
+    teacherBusinessCount, teacherStudentCount } = useApp()
   const [oldPin, setOldPin] = useState('')
   const [newPin, setNewPin] = useState('')
   const [newPin2, setNewPin2] = useState('')
@@ -52,11 +45,11 @@ export default function Profile() {
 
           <div className="mt-4 grid w-full grid-cols-2 gap-3">
             <div className="rounded-xl bg-slate-50 py-3 text-center">
-              <div className="text-xl font-bold text-slate-800">{businessCount}</div>
+              <div className="text-xl font-bold text-slate-800">{teacherBusinessCount}</div>
               <div className="text-xs text-slate-500">İşletme</div>
             </div>
             <div className="rounded-xl bg-slate-50 py-3 text-center">
-              <div className="text-xl font-bold text-slate-800">{studentCount}</div>
+              <div className="text-xl font-bold text-slate-800">{teacherStudentCount}</div>
               <div className="text-xs text-slate-500">Öğrenci</div>
             </div>
           </div>

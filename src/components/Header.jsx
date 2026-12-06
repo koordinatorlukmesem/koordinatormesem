@@ -12,7 +12,7 @@ function splitSchool(school) {
 }
 
 export default function Header() {
-  const { school, teacher } = useApp()
+  const { school, teacher, teacherBusinessCount, teacherStudentCount } = useApp()
   const { line1, line2 } = splitSchool(school)
   const initials = teacher.name
     .split(' ')
@@ -39,8 +39,8 @@ export default function Header() {
 
       {/* sayaçlar */}
       <div className="relative mt-5 grid grid-cols-2 gap-3">
-        <Stat value={teacher.businessCount} label="İşletme" icon={BizIcon} />
-        <Stat value={teacher.studentCount} label="Öğrenci" icon={StuIcon} />
+        <Stat value={teacherBusinessCount} label="İşletme" icon={BizIcon} />
+        <Stat value={teacherStudentCount} label="Öğrenci" icon={StuIcon} />
       </div>
 
       {/* öğretmen */}

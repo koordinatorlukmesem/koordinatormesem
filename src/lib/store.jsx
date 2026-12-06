@@ -145,6 +145,15 @@ export function AppProvider({ children }) {
       : null
   }, [teachersList, teacherId])
 
+  // Profil + Ana Sayfa sayaçları: TEK ortak kaynak. O an yüklü listeden hesaplanır,
+  // böylece her iki ekran da yeni liste gelince aynı anda güncellenir (teachers
+  // tablosundaki sayaca bağlı kalmaz).
+  const teacherBusinessCount = businesses.length
+  const teacherStudentCount = useMemo(
+    () => businesses.reduce((n, b) => n + b.students.length, 0),
+    [businesses],
+  )
+
   // Verilen DB admin listesini DEFAULT_ADMINS ile birleştir
   function mergeAdmins(dbAdmins) {
     const out = [...DEFAULT_ADMINS]
@@ -1159,6 +1168,8 @@ export function AppProvider({ children }) {
     teachers: teachersList,
     teacher,
     businesses,
+    teacherBusinessCount,
+    teacherStudentCount,
     terminated,
     allBusinesses,
     allBizAddresses,
