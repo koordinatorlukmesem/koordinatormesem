@@ -50,10 +50,10 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: 'Forbidden' })
   }
 
-  // importLabel: "20 Haziran" formatı
-  // fileName: "liste.xlsx" — tüm kullanıcı bildiriminde gösterilir
-  // teacherStats: sadece yeni öğesi olan öğretmenler { tid: { newBiz, newStu } }
-  const { importLabel, fileName, teacherStats } = req.body
+  // fileName: "liste.xlsx" — bildirim metninde gösterilir.
+  // (Not: Tekrarı önlemek için artık her cihaza tek "güncellendi" bildirimi
+  //  gönderilir; importLabel/teacherStats kullanılmıyor.)
+  const { fileName } = req.body
 
   // Admin JWT ile tüm abonelikleri oku (RLS: push_sub_admin policy)
   const { data: subs, error: subsErr } = await supabase
@@ -65,49 +65,28 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: subsErr.message })
   }
 
-  // Öğretmene göre abonelik haritası
-  const subsByTeacher = {}
+  // Aynı CİHAZA (endpoint) yalnız TEK bildirim gitsin. Paylaşılan cihaz veya
+  // eski girişlerde aynı endpoint birden çok teacher_id satırında olabilir;
+  // hepsine gönderince aynı bildirim o cihaza defalarca düşer. Endpoint'e göre
+  // tekilleştirerek güncelleme başına her cihaza tek bildirim garanti edilir.
+  const byEndpoint = new Map()
   for (const s of subs || []) {
-    ;(subsByTeacher[s.teacher_id] ||= []).push({ id: s.id, sub: s.subscription })
+    const ep = s.subscription?.endpoint
+    if (!ep) continue
+    byEndpoint.set(ep, { id: s.id, sub: s.subscription }) // aynı endpoint: biri yeter
   }
+  const uniqueSubs = [...byEndpoint.values()]
 
-  const expiredIds = []
-  let sent = 0
-
-  // ── 1. Tüm abonelere: "Liste güncellendi" bildirimi ──────────────────────
+  // Güncelleme yapıldığında her cihaza TEK "liste güncellendi" bildirimi.
+  // (Yeni işletme/öğrenci detayı uygulama içindeki afişte gösterilir; ayrı push atılmaz.)
   const fileLabel = fileName ? ` (${fileName})` : ''
   const updatePayload = JSON.stringify({
     title: 'İşletme Listesi Güncellendi',
     body: `İşletme Listesi Yönetici Tarafından Güncellendi.${fileLabel}`,
     tag: 'import-update',
   })
-  for (const teacherSubs of Object.values(subsByTeacher)) {
-    sent += await pushToSubs(teacherSubs, updatePayload, expiredIds)
-  }
-
-  // ── 2. Yeni işletme/öğrencisi olan öğretmenlere ek bildirimler ────────────
-  for (const [tid, stats] of Object.entries(teacherStats || {})) {
-    const teacherSubs = subsByTeacher[tid] || []
-    if (!teacherSubs.length) continue
-
-    if (stats.newBiz > 0) {
-      const payload = JSON.stringify({
-        title: 'Yeni İşletme Eklendi',
-        body: `${stats.newBiz} yeni işletme listenize eklendi.`,
-        tag: 'import-biz',
-      })
-      sent += await pushToSubs(teacherSubs, payload, expiredIds)
-    }
-
-    if (stats.newStu > 0) {
-      const payload = JSON.stringify({
-        title: 'Yeni Öğrenci Eklendi',
-        body: `${stats.newStu} yeni öğrenci listenize eklendi.`,
-        tag: 'import-stu',
-      })
-      sent += await pushToSubs(teacherSubs, payload, expiredIds)
-    }
-  }
+  const expiredIds = []
+  const sent = await pushToSubs(uniqueSubs, updatePayload, expiredIds)
 
   // Süresi dolmuş abonelikleri sil
   if (expiredIds.length > 0) {
