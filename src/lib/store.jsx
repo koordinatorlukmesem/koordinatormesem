@@ -371,15 +371,6 @@ export function AppProvider({ children }) {
     return list
   }
 
-  // ---- öğretmen listesini (İşletme/Öğrenci sayıları dâhil) tazele ----
-  // Profil'deki sayılar teachers tablosundan gelir; loadTeacherData yalnız
-  // işletme/öğrenci verisini çeker, teachersList'i tazelemez. Yeni liste
-  // yüklendiğinde (realtime) ve ön plana dönünce bunu çağırarak sayaçlar güncellenir.
-  async function refreshTeachers() {
-    const { data } = await supabase.from('teachers').select('*')
-    if (data) setTeachersList([...data].sort((a, b) => a.name.localeCompare(b.name, 'tr')))
-  }
-
   // ---- başlangıç: public veriler + öğretmen oturumu ----
   useEffect(() => {
     let mounted = true
@@ -436,7 +427,6 @@ export function AppProvider({ children }) {
           if (tid) {
             notifiedRef.current = { importLabel: null, biz: false, stu: false }
             await loadTeacherData(tid)
-            await refreshTeachers() // Profil sayaçları (İşletme/Öğrenci) güncellensin
             lastDataLoad = Date.now()
           }
         },
@@ -450,7 +440,6 @@ export function AppProvider({ children }) {
       if (!tid || Date.now() - lastDataLoad < 30_000) return
       lastDataLoad = Date.now()
       await loadTeacherData(tid)
-      await refreshTeachers() // Profil sayaçları (İşletme/Öğrenci) güncellensin
     }
     document.addEventListener('visibilitychange', onVisible)
 
