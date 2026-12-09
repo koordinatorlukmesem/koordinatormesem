@@ -292,7 +292,17 @@ export function AppProvider({ children }) {
           if (snap[bid]) lost.push({ id: bid, ...snap[bid] })
           return false
         })
-        return kept.length === g.businessIds.length ? g : { ...g, businessIds: kept }
+        // Klasörleri (alt-grupları) de düşen işletmelerden arındır (kök üyeliğin alt kümesi).
+        const keptSet = new Set(kept)
+        let subsChanged = false
+        const subs = (g.subgroups || []).map((s) => {
+          const sgKept = s.businessIds.filter((bid) => keptSet.has(bid))
+          if (sgKept.length === s.businessIds.length) return s
+          subsChanged = true
+          return { ...s, businessIds: sgKept }
+        })
+        if (kept.length === g.businessIds.length && !subsChanged) return g
+        return { ...g, businessIds: kept, ...(g.subgroups ? { subgroups: subs } : {}) }
       })
       setLostBusinesses(lost)
       localStorage.setItem(lostKey(tid), JSON.stringify(lost))
@@ -835,6 +845,81 @@ export function AppProvider({ children }) {
       ),
     )
   }
+  // İşletmeyi gruptan TAMAMEN çıkar: hem kök üyelikten hem de tüm klasörlerden sil.
+  function removeBusinessFromGroup(groupId, businessId) {
+    persistGroups(
+      groups.map((g) =>
+        g.id === groupId
+          ? {
+              ...g,
+              businessIds: g.businessIds.filter((bid) => bid !== businessId),
+              ...(g.subgroups
+                ? {
+                    subgroups: g.subgroups.map((s) => ({
+                      ...s,
+                      businessIds: s.businessIds.filter((bid) => bid !== businessId),
+                    })),
+                  }
+                : {}),
+            }
+          : g,
+      ),
+    )
+  }
+
+  // ---- klasörler (grup içi alt-gruplar) ----
+  // Klasör = { id, name, businessIds }. businessIds, grubun üyeliğinin ALT KÜMESİDİR;
+  // işletme hâlâ grubun businessIds'inde kalır (sayaçlar/türev listeler bozulmaz).
+  function createSubgroup(groupId, name) {
+    const n = String(name || '').trim()
+    if (!n) return
+    const sg = { id: 's' + Date.now(), name: n, businessIds: [] }
+    persistGroups(
+      groups.map((g) =>
+        g.id === groupId ? { ...g, subgroups: [...(g.subgroups || []), sg] } : g,
+      ),
+    )
+  }
+  function renameSubgroup(groupId, subId, name) {
+    const n = String(name || '').trim()
+    if (!n) return
+    persistGroups(
+      groups.map((g) =>
+        g.id === groupId
+          ? { ...g, subgroups: (g.subgroups || []).map((s) => (s.id === subId ? { ...s, name: n } : s)) }
+          : g,
+      ),
+    )
+  }
+  // Klasör silinince içindeki işletmeler gruptan çıkmaz; köke (klasörsüz) döner.
+  function deleteSubgroup(groupId, subId) {
+    persistGroups(
+      groups.map((g) =>
+        g.id === groupId
+          ? { ...g, subgroups: (g.subgroups || []).filter((s) => s.id !== subId) }
+          : g,
+      ),
+    )
+  }
+  // İşletmeyi bir klasöre taşı. subId null/'' → köke (klasörsüz) taşı.
+  // Her işletme en fazla tek klasörde bulunur; grup üyeliği değişmez.
+  function moveBusinessToSubgroup(groupId, businessId, subId) {
+    persistGroups(
+      groups.map((g) => {
+        if (g.id !== groupId) return g
+        const subgroups = (g.subgroups || []).map((s) => ({
+          ...s,
+          businessIds: s.businessIds.filter((bid) => bid !== businessId),
+        }))
+        if (subId) {
+          const i = subgroups.findIndex((s) => s.id === subId)
+          if (i !== -1 && !subgroups[i].businessIds.includes(businessId))
+            subgroups[i] = { ...subgroups[i], businessIds: [...subgroups[i].businessIds, businessId] }
+        }
+        return { ...g, subgroups }
+      }),
+    )
+  }
   function acknowledgeStudent(studentId) {
     if (!ack.includes(studentId)) persistAck([...ack, studentId])
   }
@@ -1178,6 +1263,11 @@ export function AppProvider({ children }) {
     deleteGroup,
     setGroupBusinesses,
     addBusinessToGroup,
+    removeBusinessFromGroup,
+    createSubgroup,
+    renameSubgroup,
+    deleteSubgroup,
+    moveBusinessToSubgroup,
     acknowledgeStudent,
     changePin,
     setSchool,
