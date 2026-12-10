@@ -24,6 +24,7 @@ const lostKey       = (id) => `mesem.lost.${id}`       // çırağı kalmayan i�
 const bizSnapKey    = (id) => `mesem.bizsnap.${id}`    // işletme adı/dal anlık görüntüsü
 const bizAddrKey    = (id) => `mesem.bizaddr.${id}`    // düzenlenmiş adresler (işletme bazlı)
 const bizNoteKey    = (id) => `mesem.biznote.${id}`    // koordinatör notları (işletme bazlı)
+const bizNameKey    = (id) => `mesem.bizname.${id}`    // düzenlenmiş görünen işletme adı (işletme bazlı)
 
 const AppContext = createContext(null)
 
@@ -117,6 +118,7 @@ export function AppProvider({ children }) {
   // --- okul geneli (Profil → Son Yüklenen Liste): tüm işletmeler + okul geneli adresler ---
   const [allBusinesses, setAllBusinesses] = useState([])
   const [allBizAddresses, setAllBizAddresses] = useState({})
+  const [allBizNames, setAllBizNames] = useState({})
 
   // --- öğretmen başına yerel ---
   const [groups, setGroups]     = useState([])
@@ -126,6 +128,7 @@ export function AppProvider({ children }) {
   const [lostBusinesses, setLostBusinesses] = useState([])
   const [bizAddresses, setBizAddresses] = useState({}) // { bizId: düzenlenmiş adres }
   const [bizNotes, setBizNotes] = useState({})         // { bizId: koordinatör notu }
+  const [bizNames, setBizNames] = useState({})         // { bizId: düzenlenmiş görünen ad }
 
   // bildirim tracker: bu oturumda hangi bildirimler gönderildi
   const notifiedRef = useRef({ importLabel: null, biz: false, stu: false })
@@ -335,12 +338,16 @@ export function AppProvider({ children }) {
     // aynı anahtarda DB kazansın. İşletme silinse/import değişse bile korunur.
     const dbAddr = s?.biz_addresses ?? {}
     const dbNote = s?.biz_notes ?? {}
+    const dbName = s?.biz_names ?? {}
     const finalAddr = { ...readJSON(bizAddrKey(tid), {}), ...dbAddr }
     const finalNote = { ...readJSON(bizNoteKey(tid), {}), ...dbNote }
+    const finalName = { ...readJSON(bizNameKey(tid), {}), ...dbName }
     setBizAddresses(finalAddr)
     setBizNotes(finalNote)
+    setBizNames(finalName)
     localStorage.setItem(bizAddrKey(tid), JSON.stringify(finalAddr))
     localStorage.setItem(bizNoteKey(tid), JSON.stringify(finalNote))
+    localStorage.setItem(bizNameKey(tid), JSON.stringify(finalName))
 
     // Eski hatalı insert'ten kalan boş DB satırını onar
     if (s && (
@@ -365,12 +372,13 @@ export function AppProvider({ children }) {
     // Supabase varsayılan 1000 satır limitini aşmak için TÜM işletme + öğrencileri
     // sayfalı çek. Öğrencilerden yalnız arama/gösterim için gereken sütunlar
     // (id, business_id, name) çekilir — yük küçük kalsın.
-    let biz, stu, addrRes
+    let biz, stu, addrRes, namesRes
     try {
-      [biz, stu, addrRes] = await Promise.all([
+      [biz, stu, addrRes, namesRes] = await Promise.all([
         fetchAllRows(supabase, 'businesses', '*'),
         fetchAllRows(supabase, 'students', 'id, business_id, name'),
         supabase.rpc('get_biz_addresses'),
+        supabase.rpc('get_biz_names'),
       ])
     } catch (e) {
       console.warn('tüm işletme listesi:', e.message)
@@ -386,6 +394,11 @@ export function AppProvider({ children }) {
     // adresler gösterilmez, Excel adresi gösterilmeye devam eder.
     if (addrRes && !addrRes.error && addrRes.data && typeof addrRes.data === 'object') {
       setAllBizAddresses(addrRes.data)
+    }
+    // get_biz_names RPC henüz çalıştırılmadıysa (biz_names.sql yoksa) hatayı yut:
+    // isim yalnız düzenleyenin cihazında (localStorage) görünür.
+    if (namesRes && !namesRes.error && namesRes.data && typeof namesRes.data === 'object') {
+      setAllBizNames(namesRes.data)
     }
     return list
   }
@@ -557,9 +570,10 @@ export function AppProvider({ children }) {
       setLostBusinesses(readJSON(lostKey(teacherId), []))
       setBizAddresses(readJSON(bizAddrKey(teacherId), {}))
       setBizNotes(readJSON(bizNoteKey(teacherId), {}))
+      setBizNames(readJSON(bizNameKey(teacherId), {}))
     } else {
       setGroups([]); setAck([]); setControls({}); setSeenImport(null); setLostBusinesses([])
-      setBizAddresses({}); setBizNotes({})
+      setBizAddresses({}); setBizNotes({}); setBizNames({})
     }
   }, [teacherId])
 
@@ -691,6 +705,17 @@ export function AppProvider({ children }) {
     if (teacherId) {
       localStorage.setItem(bizNoteKey(teacherId), JSON.stringify(next))
       syncExtras(teacherId, { biz_notes: next })
+    }
+  }
+  // İşletme bazlı düzenlenmiş görünen ad (boş verilirse temizlenir → liste adı)
+  function setBusinessName(bizId, name) {
+    const next = { ...bizNames }
+    const v = String(name || '').trim()
+    if (v) next[bizId] = v; else delete next[bizId]
+    setBizNames(next)
+    if (teacherId) {
+      localStorage.setItem(bizNameKey(teacherId), JSON.stringify(next))
+      syncExtras(teacherId, { biz_names: next })
     }
   }
   // client: hangi Supabase oturumuyla yazılacağı (öğretmen → supabase, admin → adminSupabase)
@@ -1235,8 +1260,11 @@ export function AppProvider({ children }) {
     lostBusinesses,
     bizAddresses,
     bizNotes,
+    bizNames,
+    allBizNames,
     setBusinessAddress,
     setBusinessNote,
+    setBusinessName,
     hasNewImport,
     markImportSeen,
     controls,

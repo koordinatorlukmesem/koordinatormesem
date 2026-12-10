@@ -12,7 +12,7 @@ import StudentInfo, { fmtPhone } from '../components/StudentInfo.jsx'
 //  - Not ve adres DÜZENLENEMEZ (düzenleme yalnız sahibinin Ana Sayfa akışında).
 export default function BusinessView() {
   const { id } = useParams()
-  const { allBusinesses, loadAllRoster, teachers, teacherId, bizAddresses, bizNotes, allBizAddresses } = useApp()
+  const { allBusinesses, loadAllRoster, teachers, teacherId, bizAddresses, bizNotes, allBizAddresses, bizNames, allBizNames } = useApp()
   const [students, setStudents] = useState([])
   const [studentId, setStudentId] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -48,6 +48,7 @@ export default function BusinessView() {
   const isOwn = business.teacherId === teacherId
   const note = isOwn ? (bizNotes[id] || '') : ''
   const editedAddress = allBizAddresses[id] || bizAddresses[id] || ''
+  const editedName = allBizNames[id] || bizNames[id] || ''
   const mapsQuery = encodeURIComponent(editedAddress || business.address || business.name)
 
   const selected = students.find((s) => s.id === studentId)
@@ -56,14 +57,19 @@ export default function BusinessView() {
 
   return (
     <div>
-      <PageHeader title={business.name} />
+      <PageHeader title={editedName || business.name} />
 
       <div className="space-y-4 p-4">
         <div className="rounded-2xl bg-white p-4 shadow-sm">
-          {/* İşletme adı */}
+          {/* İşletme adı (düzenlenmiş görünen ad, salt okunur) */}
           <div className="mb-3">
             <p className="text-xs font-medium text-slate-400">İşletme Adı</p>
-            <p className="text-base font-bold text-slate-800">{business.name}</p>
+            <p className="text-base font-bold text-slate-800">{editedName || business.name}</p>
+            {editedName && (
+              <p className="mt-0.5 text-xs text-slate-400">
+                Eski İsim (listeden gelen): <span className="font-medium text-slate-500">{business.name}</span>
+              </p>
+            )}
           </div>
 
           {/* Koordinatör Öğretmen (bu görünüme özel) */}

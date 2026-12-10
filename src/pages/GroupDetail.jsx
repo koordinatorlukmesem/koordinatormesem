@@ -27,6 +27,7 @@ export default function GroupDetail() {
   const {
     groups,
     businesses,
+    bizNames,
     ungroupedBusinesses,
     addBusinessToGroup,
     removeBusinessFromGroup,
@@ -70,9 +71,9 @@ export default function GroupDetail() {
     const needle = q.trim().toLocaleLowerCase('tr')
     if (!needle) return ungroupedBusinesses
     return ungroupedBusinesses.filter((b) =>
-      b.name.toLocaleLowerCase('tr').includes(needle),
+      `${b.name} ${bizNames[b.id] || ''}`.toLocaleLowerCase('tr').includes(needle),
     )
-  }, [ungroupedBusinesses, q])
+  }, [ungroupedBusinesses, q, bizNames])
 
   const movingCurrentSub = moving
     ? subgroups.find((s) => s.businessIds.includes(moving))?.id || null
@@ -120,7 +121,7 @@ export default function GroupDetail() {
               onClick={() => navigate(`/isletme/${b.id}`)}
               className="min-w-0 flex-1 text-left"
             >
-              <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
+              <p className="truncate text-sm font-semibold text-slate-800">{bizNames[b.id] || b.name}</p>
               <p className="truncate text-xs text-slate-500">
                 {b.dal} • {b.students.length} öğrenci
               </p>
@@ -322,7 +323,7 @@ export default function GroupDetail() {
                         +
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-slate-800">{b.name}</span>
+                        <span className="block truncate text-sm font-semibold text-slate-800">{bizNames[b.id] || b.name}</span>
                         <span className="block truncate text-xs text-slate-500">{b.dal}</span>
                       </span>
                     </button>
@@ -346,7 +347,7 @@ export default function GroupDetail() {
           >
             <h3 className="mb-1 text-center text-base font-bold text-slate-800">İşletmeyi Taşı</h3>
             <p className="mb-3 truncate text-center text-xs text-slate-500">
-              {bizById.get(moving)?.name || ''}
+              {bizNames[moving] || bizById.get(moving)?.name || ''}
             </p>
             <ul className="space-y-2">
               <li>

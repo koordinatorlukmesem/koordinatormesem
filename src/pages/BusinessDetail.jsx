@@ -6,17 +6,20 @@ import StudentInfo, { fmtPhone } from '../components/StudentInfo.jsx'
 
 export default function BusinessDetail() {
   const { id } = useParams()
-  const { getBusiness, bizAddresses, bizNotes, setBusinessAddress, setBusinessNote } = useApp()
+  const { getBusiness, bizAddresses, bizNotes, bizNames, setBusinessAddress, setBusinessNote, setBusinessName } = useApp()
   const business = getBusiness(id)
   const [studentId, setStudentId] = useState('')
   const [showAll, setShowAll] = useState(false)
 
   const editedAddress = bizAddresses[id] || ''
+  const editedName = bizNames[id] || ''
   const note = bizNotes[id] || ''
   const [editingAddr, setEditingAddr] = useState(false)
   const [addrInput, setAddrInput] = useState('')
   const [editingNote, setEditingNote] = useState(false)
   const [noteInput, setNoteInput] = useState('')
+  const [editingName, setEditingName] = useState(false)
+  const [nameInput, setNameInput] = useState('')
 
   if (!business) {
     return (
@@ -35,14 +38,60 @@ export default function BusinessDetail() {
 
   return (
     <div>
-      <PageHeader title={business.name} />
+      <PageHeader title={editedName || business.name} />
 
       <div className="space-y-4 p-4">
         <div className="rounded-2xl bg-white p-4 shadow-sm">
-          {/* İşletme adı */}
+          {/* İşletme adı (görünen ad düzenlenebilir) */}
           <div className="mb-3">
-            <p className="text-xs font-medium text-slate-400">İşletme Adı</p>
-            <p className="text-base font-bold text-slate-800">{business.name}</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-slate-400">İşletme Adı</p>
+              <button
+                onClick={() => { setNameInput(editedName); setEditingName((v) => !v) }}
+                className="shrink-0 rounded-lg border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-700 active:bg-blue-50"
+              >
+                {editingName ? 'Vazgeç' : 'İsmi Düzelt'}
+              </button>
+            </div>
+
+            {!editingName && (
+              <>
+                <p className="text-base font-bold text-slate-800">{editedName || business.name}</p>
+                {editedName && (
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Eski İsim (listeden gelen): <span className="font-medium text-slate-500">{business.name}</span>
+                  </p>
+                )}
+              </>
+            )}
+
+            {editingName && (
+              <div className="mt-2">
+                <input
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder={business.name}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                />
+                <p className="mt-1 text-xs text-slate-400">
+                  Eski İsim (listeden gelen): <span className="font-medium text-slate-500">{business.name}</span>
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => { setBusinessName(id, ''); setNameInput(''); setEditingName(false) }}
+                    className="rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-500 active:bg-slate-50"
+                  >
+                    Sıfırla
+                  </button>
+                  <button
+                    onClick={() => { setBusinessName(id, nameInput); setEditingName(false) }}
+                    className="rounded-lg bg-blue-600 py-2 text-sm font-semibold text-white active:bg-blue-700"
+                  >
+                    Kaydet
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Usta Öğretici */}

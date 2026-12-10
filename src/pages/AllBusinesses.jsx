@@ -4,7 +4,7 @@ import { useApp } from '../lib/store.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 
 export default function AllBusinesses() {
-  const { allBusinesses, loadAllRoster, teachers } = useApp()
+  const { allBusinesses, loadAllRoster, teachers, bizNames, allBizNames } = useApp()
   const [q, setQ] = useState('')
   const [teacherFilters, setTeacherFilters] = useState([]) // uygulanan: çoklu koordinatör öğretmen
   const [dalFilters, setDalFilters] = useState([])         // uygulanan: çoklu dal
@@ -45,14 +45,16 @@ export default function AllBusinesses() {
       if (teacherFilters.length && !teacherFilters.includes(b.teacherId)) continue
       if (dalFilters.length && !dalFilters.includes(b.dal)) continue
       if (!needle) { out.push({ b, matched: [] }); continue }
-      const nameHit = b.name.toLocaleLowerCase('tr').includes(needle)
+      // hem düzenlenmiş görünen ad hem de orijinal (listeden gelen) ile eşleş
+      const edited = allBizNames[b.id] || bizNames[b.id] || ''
+      const nameHit = `${b.name} ${edited}`.toLocaleLowerCase('tr').includes(needle)
       const matched = (b.studentNames || []).filter(
         (n) => n.toLocaleLowerCase('tr').includes(needle),
       )
       if (nameHit || matched.length) out.push({ b, matched })
     }
     return out
-  }, [allBusinesses, q, teacherFilters, dalFilters])
+  }, [allBusinesses, q, teacherFilters, dalFilters, allBizNames, bizNames])
 
   const activeFilters = teacherFilters.length + dalFilters.length
 
@@ -237,7 +239,7 @@ export default function AllBusinesses() {
                     </svg>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
+                    <p className="truncate text-sm font-semibold text-slate-800">{allBizNames[b.id] || bizNames[b.id] || b.name}</p>
                     <p className="truncate text-xs text-slate-500">
                       {b.dal || '—'} • {teacherName[b.teacherId] || 'Bilinmiyor'}
                     </p>

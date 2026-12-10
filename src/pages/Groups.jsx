@@ -24,6 +24,7 @@ export default function Groups() {
     lastImportLabel,
     addBusinessToGroup,
     acknowledgeStudent,
+    bizNames,
     controls,
     resetControls,
   } = useApp()
@@ -64,7 +65,7 @@ export default function Groups() {
               </svg>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
+              <p className="truncate text-sm font-semibold text-slate-800">{bizNames[b.id] || b.name}</p>
               <p className="truncate text-xs text-slate-500">
                 {b.dal} • {b.students.length} öğrenci
               </p>
@@ -167,7 +168,7 @@ export default function Groups() {
                 <li key={student.id} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-800">{student.name}</p>
-                    <p className="truncate text-xs text-slate-500">{business.name}</p>
+                    <p className="truncate text-xs text-slate-500">{bizNames[business.id] || business.name}</p>
                   </div>
                   <button
                     onClick={() => acknowledgeStudent(student.id)}
@@ -330,7 +331,7 @@ export default function Groups() {
               <ul className="space-y-2">
                 {lostBusinesses.map((b) => (
                   <li key={b.id} className="rounded-lg bg-slate-50 p-2.5">
-                    <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
+                    <p className="truncate text-sm font-semibold text-slate-800">{bizNames[b.id] || b.name}</p>
                     {b.dal && <p className="truncate text-xs text-slate-500">{b.dal}</p>}
                   </li>
                 ))}

@@ -6,16 +6,17 @@ import InstallPrompt from '../components/InstallPrompt.jsx'
 import Notifications from '../components/Notifications.jsx'
 
 export default function Home() {
-  const { businesses } = useApp()
+  const { businesses, bizNames } = useApp()
   const [q, setQ] = useState('')
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase('tr')
     if (!needle) return businesses
     return businesses.filter((b) =>
-      b.name.toLocaleLowerCase('tr').includes(needle),
+      // hem düzenlenmiş görünen ad hem de orijinal (listeden gelen) ile eşleş
+      `${b.name} ${bizNames[b.id] || ''}`.toLocaleLowerCase('tr').includes(needle),
     )
-  }, [businesses, q])
+  }, [businesses, q, bizNames])
 
   return (
     <div>
@@ -55,7 +56,7 @@ export default function Home() {
                   </svg>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-800">{b.name}</p>
+                  <p className="truncate text-sm font-semibold text-slate-800">{bizNames[b.id] || b.name}</p>
                   <p className="truncate text-xs text-slate-500">
                     {b.dal} • {b.students.length} öğrenci
                   </p>
